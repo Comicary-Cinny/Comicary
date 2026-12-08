@@ -44,6 +44,7 @@ let homeFeaturedUploads = [];
 let homeFeaturedUploadId = null;
 let homeFeaturedRotationTimer = null;
 let homeFeaturedRotationPaused = false;
+let browseCarouselAutoplayTimer = null;
 let notificationTimeout = null;
 const BOOKMARKS_KEY = 'comicary_bookmarks';
 document.addEventListener('DOMContentLoaded', function() {
@@ -1453,6 +1454,89 @@ function renderBrowseGenreSections(sourceContainer, sectionsContainer) {
     attachRatingListeners(cardsContainer);
     rowIndex += 1;
   });
+
+  setupBrowseCarouselAutoplay(sectionsContainer);
+}
+
+function setupBrowseCarouselAutoplay(sectionsContainer) {
+  if (browseCarouselAutoplayTimer) {
+    clearInterval(browseCarouselAutoplayTimer);
+    browseCarouselAutoplayTimer = null;
+  }
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const popularRow = document.getElementById('browseTitlesContainer');
+  const rows = [
+    popularRow,
+    ...Array.from(sectionsContainer.querySelectorAll('.browse-genre-cards'))
+  ].filter(Boolean);
+  if (!rows.length) return;
+
+  const hoveredRows = new WeakSet();
+  const interactingRows = new WeakSet();
+  const resumeAfter = new WeakMap();
+  const pauseAfterInteraction = (row) => resumeAfter.set(row, Date.now() + 5000);
+
+  rows.forEach((row) => {
+    row.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'mouse') hoveredRows.add(row);
+    });
+    row.addEventListener('pointerleave', (event) => {
+      if (event.pointerType === 'mouse') {
+        hoveredRows.delete(row);
+        pauseAfterInteraction(row);
+      }
+    });
+    row.addEventListener('touchstart', () => interactingRows.add(row), { passive: true });
+    const finishTouch = () => {
+      interactingRows.delete(row);
+      pauseAfterInteraction(row);
+    };
+    row.addEventListener('touchend', finishTouch, { passive: true });
+    row.addEventListener('touchcancel', finishTouch, { passive: true });
+    row.addEventListener('wheel', () => pauseAfterInteraction(row), { passive: true });
+    row.addEventListener('focusin', () => hoveredRows.add(row));
+    row.addEventListener('focusout', (event) => {
+      if (!row.contains(event.relatedTarget)) {
+        hoveredRows.delete(row);
+        pauseAfterInteraction(row);
+      }
+    });
+  });
+
+  browseCarouselAutoplayTimer = setInterval(() => {
+    const browsePage = document.getElementById('viewBrowse');
+    const genreSections = document.getElementById('browseGenreSections');
+    if (
+      document.hidden ||
+      !browsePage ||
+      browsePage.style.display === 'none' ||
+      !genreSections ||
+      genreSections.style.display === 'none'
+    ) return;
+
+    rows.forEach((row) => {
+      if (hoveredRows.has(row) || interactingRows.has(row) || Date.now() < (resumeAfter.get(row) || 0)) return;
+
+      const maxScroll = row.scrollWidth - row.clientWidth;
+      if (maxScroll <= 1) return;
+
+      if (row.scrollLeft >= maxScroll - 2) {
+        row.scrollTo({ left: 0, behavior: 'smooth' });
+        return;
+      }
+
+      const rowLeft = row.getBoundingClientRect().left;
+      const nextCard = Array.from(row.children).find((card) => {
+        return card.getBoundingClientRect().left > rowLeft + 4;
+      });
+      const targetLeft = nextCard
+        ? Math.min(row.scrollLeft + nextCard.getBoundingClientRect().left - rowLeft, maxScroll)
+        : maxScroll;
+      row.scrollTo({ left: targetLeft, behavior: 'smooth' });
+    });
+  }, 5000);
 }
 
 function showGenrePage(sectionId, genre) {

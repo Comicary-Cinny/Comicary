@@ -348,8 +348,14 @@ body {
 }
 
 .browse-popular-grid .title-card {
-  flex: 0 0 clamp(320px, 25vw, 340px);
+  flex: 0 0 264px;
   height: auto;
+  scroll-snap-align: start;
+}
+
+.browse-popular-grid {
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
 }
 
 .browse-popular-grid .title-card-image-container {
@@ -603,11 +609,14 @@ body {
   gap: 8px;
   overflow-x: auto;
   padding: 1px 2px 3px;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
 }
 
 .browse-genre-cards .title-card {
-  flex: 0 0 clamp(110px, 11vw, 140px);
+  flex: 0 0 clamp(176px, 17.6vw, 224px);
   height: auto;
+  scroll-snap-align: start;
 }
 
 .browse-genre-cards .title-card-image-container {
@@ -2168,6 +2177,12 @@ body {
   padding: 0;
 }
 
+.titles-media-grid.browse-popular-grid {
+  display: flex;
+  flex-wrap: nowrap;
+  grid-template-columns: none;
+}
+
 @media (max-width: 1024px) {
   .titles-grid-list,
   .titles-media-grid {
@@ -2192,11 +2207,11 @@ body {
   }
 
   .browse-popular-grid .title-card {
-    flex-basis: min(85vw, 320px);
+    flex-basis: min(85vw, 264px);
   }
 
   .browse-genre-cards .title-card {
-    flex-basis: min(34vw, 130px);
+    flex-basis: min(54.4vw, 208px);
   }
 }
 
