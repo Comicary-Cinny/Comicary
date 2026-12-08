@@ -359,7 +359,15 @@ body {
 }
 
 .browse-popular-grid .title-card-image-container {
-  padding-bottom: 100%;
+  padding-bottom: 133.33%;
+}
+
+.browse-popular-grid .title-card-image {
+  object-fit: contain;
+}
+
+.browse-popular-grid .title-card:hover .title-card-image {
+  transform: none;
 }
 
 .browse-popular-grid .title-card-info {
@@ -614,7 +622,7 @@ body {
 }
 
 .browse-genre-cards .title-card {
-  flex: 0 0 clamp(176px, 17.6vw, 224px);
+  flex: 0 0 clamp(160px, 16vw, 208px);
   height: auto;
   scroll-snap-align: start;
 }
@@ -2211,7 +2219,7 @@ body {
   }
 
   .browse-genre-cards .title-card {
-    flex-basis: min(54.4vw, 208px);
+    flex-basis: min(49vw, 188px);
   }
 }
 
