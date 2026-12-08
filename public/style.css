@@ -348,7 +348,7 @@ body {
 }
 
 .browse-popular-grid .title-card {
-  flex: 0 0 264px;
+  flex: 0 0 320px;
   height: auto;
   scroll-snap-align: start;
 }
@@ -2207,7 +2207,7 @@ body {
   }
 
   .browse-popular-grid .title-card {
-    flex-basis: min(85vw, 264px);
+    flex-basis: min(85vw, 320px);
   }
 
   .browse-genre-cards .title-card {

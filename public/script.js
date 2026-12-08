@@ -1475,10 +1475,11 @@ function setupBrowseCarouselAutoplay(sectionsContainer) {
 
   const hoveredRows = new WeakSet();
   const interactingRows = new WeakSet();
-  const resumeAfter = new WeakMap();
-  const pauseAfterInteraction = (row) => resumeAfter.set(row, Date.now() + 5000);
+  const nextScrollAt = new WeakMap();
+  const pauseAfterInteraction = (row) => nextScrollAt.set(row, Date.now() + 5000);
 
   rows.forEach((row) => {
+    nextScrollAt.set(row, Date.now() + 5000);
     row.addEventListener('pointerenter', (event) => {
       if (event.pointerType === 'mouse') hoveredRows.add(row);
     });
@@ -1516,27 +1517,32 @@ function setupBrowseCarouselAutoplay(sectionsContainer) {
       genreSections.style.display === 'none'
     ) return;
 
+    const now = Date.now();
     rows.forEach((row) => {
-      if (hoveredRows.has(row) || interactingRows.has(row) || Date.now() < (resumeAfter.get(row) || 0)) return;
+      if (hoveredRows.has(row) || interactingRows.has(row) || now < nextScrollAt.get(row)) return;
 
       const maxScroll = row.scrollWidth - row.clientWidth;
-      if (maxScroll <= 1) return;
-
-      if (row.scrollLeft >= maxScroll - 2) {
-        row.scrollTo({ left: 0, behavior: 'smooth' });
+      if (maxScroll <= 1) {
+        nextScrollAt.set(row, now + 5000);
         return;
       }
 
-      const rowLeft = row.getBoundingClientRect().left;
-      const nextCard = Array.from(row.children).find((card) => {
-        return card.getBoundingClientRect().left > rowLeft + 4;
-      });
-      const targetLeft = nextCard
-        ? Math.min(row.scrollLeft + nextCard.getBoundingClientRect().left - rowLeft, maxScroll)
-        : maxScroll;
-      row.scrollTo({ left: targetLeft, behavior: 'smooth' });
+      if (row.scrollLeft >= maxScroll - 2) {
+        row.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        const rowLeft = row.getBoundingClientRect().left;
+        const nextCard = Array.from(row.children).find((card) => {
+          return card.getBoundingClientRect().left > rowLeft + 4;
+        });
+        const targetLeft = nextCard
+          ? Math.min(row.scrollLeft + nextCard.getBoundingClientRect().left - rowLeft, maxScroll)
+          : maxScroll;
+        row.scrollTo({ left: targetLeft, behavior: 'smooth' });
+      }
+
+      nextScrollAt.set(row, now + 5000);
     });
-  }, 5000);
+  }, 250);
 }
 
 function showGenrePage(sectionId, genre) {
