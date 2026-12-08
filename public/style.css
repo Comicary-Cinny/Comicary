@@ -2750,16 +2750,13 @@ textarea,
   filter: brightness(1.1);
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 900px) {
   .home-showcase.has-feature {
     grid-template-columns: 1fr;
   }
 
   .home-featured-card {
-    order: -1;
-    width: min(100%, 720px);
-    grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
-    justify-self: end;
+    display: none !important;
   }
 }
 

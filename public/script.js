@@ -1388,7 +1388,7 @@ function showRandomHomeFeaturedUpload() {
 function syncHomeFeaturedRotation() {
   const homePage = document.getElementById('viewHome');
   const isHomeVisible = homePage && homePage.style.display !== 'none';
-  const previewHiddenForViewport = window.innerWidth <= 768;
+  const previewHiddenForViewport = window.innerWidth <= 900;
   if (!isHomeVisible || previewHiddenForViewport || homeFeaturedUploads.length < 2) {
     if (!isHomeVisible || previewHiddenForViewport) homeFeaturedRotationPaused = false;
     if (homeFeaturedRotationTimer) {
