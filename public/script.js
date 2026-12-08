@@ -166,6 +166,59 @@ function showLogoutMenu() {
   logoutUser();
 }
 
+function handleTitleImageError(image) {
+  if (!image || image.dataset.imageErrorHandled) return;
+  image.dataset.imageErrorHandled = 'true';
+  image.style.display = 'none';
+  const fallback = document.createElement('span');
+  fallback.className = 'image-load-fallback';
+  fallback.setAttribute('role', 'img');
+  fallback.setAttribute('aria-label', 'Cover image unavailable');
+  fallback.textContent = 'Cover unavailable';
+  image.parentElement?.appendChild(fallback);
+}
+
+function resetTitleImage(image) {
+  image.parentElement?.querySelector('.image-load-fallback')?.remove();
+  image.dataset.imageErrorHandled = '';
+  image.style.display = '';
+}
+
+function handleTitleCardKeydown(event, card) {
+  if (event.target !== card || !['Enter', ' '].includes(event.key)) return;
+  event.preventDefault();
+  card.click();
+}
+
+function handleActivationKeydown(event, element) {
+  if (!['Enter', ' '].includes(event.key)) return;
+  event.preventDefault();
+  element.click();
+}
+
+function keepFocusInsideDialog(event, dialog, closeDialog) {
+  if (event.key === 'Escape') {
+    closeDialog();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+
+  const focusable = Array.from(dialog.querySelectorAll(
+    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+  )).filter((element) => element.offsetParent !== null);
+  if (!focusable.length) return;
+
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 function setupEventListeners() {
   const navbar = document.querySelector('.navbar');
   const mobileMenuToggle = document.getElementById('mobileMenuToggle');
@@ -179,59 +232,6 @@ function setupEventListeners() {
       const uploadId = homeFeaturedDetailsBtn.dataset.uploadId;
       if (uploadId) openTitleDetails(uploadId);
     });
-  }
-
-  function handleTitleImageError(image) {
-    if (!image || image.dataset.imageErrorHandled) return;
-    image.dataset.imageErrorHandled = 'true';
-    image.style.display = 'none';
-    const fallback = document.createElement('span');
-    fallback.className = 'image-load-fallback';
-    fallback.setAttribute('role', 'img');
-    fallback.setAttribute('aria-label', 'Cover image unavailable');
-    fallback.textContent = 'Cover unavailable';
-    image.parentElement?.appendChild(fallback);
-  }
-
-  function resetTitleImage(image) {
-    image.parentElement?.querySelector('.image-load-fallback')?.remove();
-    image.dataset.imageErrorHandled = '';
-    image.style.display = '';
-  }
-
-  function handleTitleCardKeydown(event, card) {
-    if (event.target !== card || !['Enter', ' '].includes(event.key)) return;
-    event.preventDefault();
-    card.click();
-  }
-
-  function handleActivationKeydown(event, element) {
-    if (!['Enter', ' '].includes(event.key)) return;
-    event.preventDefault();
-    element.click();
-  }
-
-  function keepFocusInsideDialog(event, dialog, closeDialog) {
-    if (event.key === 'Escape') {
-      closeDialog();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-
-    const focusable = Array.from(dialog.querySelectorAll(
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
-    )).filter((element) => element.offsetParent !== null);
-    if (!focusable.length) return;
-
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
   }
 
   if (homeFeaturedCard) {
