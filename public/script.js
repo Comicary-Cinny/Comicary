@@ -50,11 +50,16 @@ let homeFeaturedRotationPaused = false;
 let browseCarouselAutoplayTimer = null;
 let notificationTimeout = null;
 const BOOKMARKS_KEY = 'comicary_bookmarks';
+const SIGN_OUT_NOTIFICATION_KEY = 'comicary_sign_out_notification';
 document.addEventListener('DOMContentLoaded', function() {
   discourageContentCopying();
   loadUserSession();
   setupEventListeners();
   initializeApp();
+  if (sessionStorage.getItem(SIGN_OUT_NOTIFICATION_KEY) === 'true') {
+    sessionStorage.removeItem(SIGN_OUT_NOTIFICATION_KEY);
+    showNotification('You have been signed out.', 'success', 'Sign out successful');
+  }
 });
 
 function discourageContentCopying() {
@@ -113,10 +118,8 @@ function logoutUser() {
   authState.currentUser = null;
   authState.token = null;
   updateUIForLoggedOutUser();
-  showNotification('You have been logged out.', 'logout');
-  setTimeout(() => {
-    window.location.reload();
-  }, 1500);
+  sessionStorage.setItem(SIGN_OUT_NOTIFICATION_KEY, 'true');
+  window.location.reload();
 }
 
 function updateUIForLoggedInUser(username) {
@@ -899,7 +902,7 @@ async function handleAdminSignUpSubmit(e) {
     saveUserSession(data.token, data.user);
     closeAdminSignUpModal();
     updateUIForLoggedInUser(data.user.username);
-    alert(`Admin account created successfully! Welcome, ${data.user.username}.`);
+    showNotification(`Admin account created successfully! Welcome, ${data.user.username}.`, 'success', 'Sign up successful');
     const uploadSection = document.querySelector('.upload-section');
     if (uploadSection) {
       uploadSection.style.display = 'block';
@@ -973,8 +976,9 @@ async function handleAuthSubmit(e) {
   }
 
   if (hasErrors) return;
-  const endpoint = authState.isSignUp ? '/auth/signup' : '/auth/signin';
-  const payload = authState.isSignUp 
+  const isSignUp = authState.isSignUp;
+  const endpoint = isSignUp ? '/auth/signup' : '/auth/signin';
+  const payload = isSignUp 
     ? { username, password }
     : { username, password };
 
@@ -994,7 +998,13 @@ async function handleAuthSubmit(e) {
     saveUserSession(data.token, data.user);
     closeAuthModal();
     updateUIForLoggedInUser(data.user.username);
-    showNotification(`Welcome, ${data.user.username}! You are now logged in.`, 'success', 'Login successful');
+    showNotification(
+      isSignUp
+        ? `Your account was created successfully. Welcome, ${data.user.username}!`
+        : `Welcome, ${data.user.username}! You are now logged in.`,
+      'success',
+      isSignUp ? 'Sign up successful' : 'Login successful'
+    );
     const uploadSection = document.querySelector('.upload-section');
     if (uploadSection) {
       uploadSection.style.display = 'block';
@@ -1095,7 +1105,7 @@ async function handleVerifySubmit(e) {
     saveUserSession(data.token, data.user);
     closeVerifyModal();
     updateUIForLoggedInUser(data.user.email);
-    showNotification(`Welcome, ${data.user.name}! You are now logged in.`, 'success', 'Login successful');
+    showNotification(`Welcome, ${data.user.name}! Your account is ready.`, 'success', 'Sign up successful');
     const uploadSection = document.querySelector('.upload-section');
     if (uploadSection) {
       uploadSection.style.display = 'block';
