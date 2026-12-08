@@ -193,6 +193,7 @@ function setupEventListeners() {
       }
     });
   }
+  window.addEventListener('resize', syncHomeFeaturedRotation);
 
   const closeMobileMenu = () => {
     if (!navbar || !mobileMenuToggle) return;
@@ -1301,6 +1302,14 @@ async function loadTitles() {
 
     if (homeTitlesContainer) {
       homeTitlesContainer.innerHTML = titleHTML || '<p>No published titles yet.</p>';
+      homeTitlesContainer.querySelectorAll('.title-card').forEach((card, index) => {
+        if (index >= 6) {
+          card.remove();
+          return;
+        }
+        const synopsis = card.querySelector('.title-card-synopsis');
+        if (synopsis) synopsis.remove();
+      });
       attachRatingListeners(homeTitlesContainer);
     }
 
@@ -1379,8 +1388,9 @@ function showRandomHomeFeaturedUpload() {
 function syncHomeFeaturedRotation() {
   const homePage = document.getElementById('viewHome');
   const isHomeVisible = homePage && homePage.style.display !== 'none';
-  if (!isHomeVisible || homeFeaturedUploads.length < 2) {
-    if (!isHomeVisible) homeFeaturedRotationPaused = false;
+  const previewHiddenForViewport = window.innerWidth <= 768;
+  if (!isHomeVisible || previewHiddenForViewport || homeFeaturedUploads.length < 2) {
+    if (!isHomeVisible || previewHiddenForViewport) homeFeaturedRotationPaused = false;
     if (homeFeaturedRotationTimer) {
       clearInterval(homeFeaturedRotationTimer);
       homeFeaturedRotationTimer = null;
