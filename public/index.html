@@ -193,21 +193,24 @@
         <h2 class="section-title" id="browsePageTitle">Relevant Entries</h2>
         
         <div id="browseTitlesContainer" class="titles-media-grid browse-popular-grid"></div>
-        <div class="browse-sort-controls">
-          <label for="browseSortSelect">Sort by</label>
-          <select id="browseSortSelect" aria-label="Sort browse titles">
-            <option value="popular">Most Popular</option>
-            <option value="newest">Newest</option>
-            <option value="alphabetical">A-Z</option>
-          </select>
-          <div class="custom-sort-dropdown" id="customSortDropdown">
-            <button class="custom-sort-trigger" id="customSortTrigger" type="button" aria-haspopup="listbox" aria-expanded="false">
-              <span id="customSortValue">Most Popular</span><span class="custom-sort-arrow" aria-hidden="true">⌄</span>
-            </button>
-            <div class="custom-sort-options" id="customSortOptions" role="listbox" tabindex="-1"></div>
+        <div id="browsePopularIndicators" class="browse-carousel-indicators" role="group" aria-label="Browse title carousel"></div>
+        <div class="browse-genre-toolbar">
+          <button class="browse-all-link" id="browseAllLink" type="button">All <span aria-hidden="true">›</span></button>
+          <div class="browse-sort-controls">
+            <label for="browseSortSelect">Sort by</label>
+            <select id="browseSortSelect" aria-label="Sort browse titles">
+              <option value="popular">Most Popular</option>
+              <option value="newest">Newest</option>
+              <option value="alphabetical">A-Z</option>
+            </select>
+            <div class="custom-sort-dropdown" id="customSortDropdown">
+              <button class="custom-sort-trigger" id="customSortTrigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span id="customSortValue">Most Popular</span><span class="custom-sort-arrow" aria-hidden="true">⌄</span>
+              </button>
+              <div class="custom-sort-options" id="customSortOptions" role="listbox" tabindex="-1"></div>
+            </div>
           </div>
         </div>
-        <button class="browse-all-link" id="browseAllLink" type="button">All <span aria-hidden="true">›</span></button>
         <div id="browseGenreSections" class="browse-genre-sections"></div>
     </div>
 

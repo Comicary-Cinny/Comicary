@@ -456,8 +456,10 @@ function setupEventListeners() {
   const navPublish = document.getElementById('navPublish');
   const navBookmarksBtn = document.getElementById('navBookmarksBtn');
   const navMobileBookmarksBtn = document.getElementById('navMobileBookmarksBtn');
+  const browseTitlesContainer = document.getElementById('browseTitlesContainer');
   const browseSortSelect = document.getElementById('browseSortSelect');
   const browseGenreSections = document.getElementById('browseGenreSections');
+  const browsePopularIndicators = document.getElementById('browsePopularIndicators');
   const browseAllLink = document.getElementById('browseAllLink');
   const browseBackLink = document.getElementById('browseBackLink');
   
@@ -608,6 +610,30 @@ function setupEventListeners() {
     browseAllLink.addEventListener('click', () => {
       document.getElementById('browseTitlesContainer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+  }
+
+  if (browsePopularIndicators) {
+    browsePopularIndicators.addEventListener('click', (event) => {
+      const dot = event.target.closest('.browse-carousel-dot');
+      if (!dot) return;
+
+      const row = document.getElementById('browseTitlesContainer');
+      if (!row) return;
+      const cards = Array.from(row.querySelectorAll('.title-card'))
+        .filter((card) => card.style.display !== 'none');
+      const card = cards[Number(dot.dataset.carouselIndex)];
+      if (!card) return;
+
+      const rowStart = row.getBoundingClientRect().left + row.clientLeft;
+      const targetLeft = row.scrollLeft + card.getBoundingClientRect().left - rowStart;
+      row.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+    });
+  }
+
+  if (browseTitlesContainer) {
+    browseTitlesContainer.addEventListener('scroll', () => {
+      updateBrowseCarouselCardStates(browseTitlesContainer);
+    }, { passive: true });
   }
 
   if (browseBackLink) {
@@ -1464,9 +1490,11 @@ function setupBrowseCarouselAutoplay(sectionsContainer) {
     browseCarouselAutoplayTimer = null;
   }
 
+  const popularRow = document.getElementById('browseTitlesContainer');
+  if (popularRow) updateBrowseCarouselCardStates(popularRow);
+
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  const popularRow = document.getElementById('browseTitlesContainer');
   const rows = [
     popularRow,
     ...Array.from(sectionsContainer.querySelectorAll('.browse-genre-cards'))
@@ -1545,6 +1573,84 @@ function setupBrowseCarouselAutoplay(sectionsContainer) {
   }, 250);
 }
 
+function updateBrowseCarouselCardStates(row) {
+  const cards = Array.from(row.querySelectorAll('.title-card'));
+  const carouselCards = cards.filter((card) => card.style.display !== 'none');
+  cards.forEach((card) => {
+    card.classList.remove('is-carousel-selected', 'is-carousel-unselected', 'is-carousel-edge');
+  });
+
+  if (!carouselCards.length) {
+    document.getElementById('browsePopularIndicators')?.replaceChildren();
+    return;
+  }
+
+  const rowRect = row.getBoundingClientRect();
+  const rowStart = rowRect.left + row.clientLeft;
+  const visibleCards = carouselCards.filter((card) => {
+    const rect = card.getBoundingClientRect();
+    return rect.right > rowStart && rect.left < rowRect.right;
+  });
+
+  const selectedCard = visibleCards.length ? visibleCards.reduce((closest, card) => {
+    const distance = Math.abs(card.getBoundingClientRect().left - rowStart);
+    return distance < Math.abs(closest.getBoundingClientRect().left - rowStart) ? card : closest;
+  }, visibleCards[0]) : carouselCards[0];
+  const selectedCenter = selectedCard.getBoundingClientRect().left + selectedCard.getBoundingClientRect().width / 2;
+  const visibleUnselectedCards = visibleCards.filter((card) => card !== selectedCard);
+  const leftmostUnselectedCard = visibleUnselectedCards[0];
+  const farthestUnselectedCard = visibleUnselectedCards.reduce((farthest, card) => {
+    if (!farthest) return card;
+    const distance = Math.abs(card.getBoundingClientRect().left + card.getBoundingClientRect().width / 2 - selectedCenter);
+    const farthestDistance = Math.abs(farthest.getBoundingClientRect().left + farthest.getBoundingClientRect().width / 2 - selectedCenter);
+    return distance > farthestDistance ? card : farthest;
+  }, null);
+
+  cards.forEach((card) => {
+    if (card === selectedCard) {
+      card.classList.add('is-carousel-selected');
+      return;
+    }
+
+    card.classList.add('is-carousel-unselected');
+    if (card === leftmostUnselectedCard || card === farthestUnselectedCard) {
+      card.classList.add('is-carousel-edge');
+    }
+  });
+
+  updateBrowseCarouselIndicators(carouselCards, selectedCard);
+}
+
+function updateBrowseCarouselIndicators(carouselCards, selectedCard) {
+  const indicators = document.getElementById('browsePopularIndicators');
+  if (!indicators) return;
+
+  const existingDots = Array.from(indicators.querySelectorAll('.browse-carousel-dot'));
+  const indicatorsChanged = existingDots.length !== carouselCards.length ||
+    existingDots.some((dot, index) => dot.dataset.uploadId !== carouselCards[index].dataset.uploadId);
+
+  if (indicatorsChanged) {
+    indicators.innerHTML = '';
+    carouselCards.forEach((card, index) => {
+      const title = card.querySelector('.title-card-title')?.textContent.trim() || `Title ${index + 1}`;
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'browse-carousel-dot';
+      dot.dataset.carouselIndex = String(index);
+      dot.dataset.uploadId = card.dataset.uploadId || '';
+      dot.setAttribute('aria-label', `Show ${title}`);
+      dot.setAttribute('aria-pressed', 'false');
+      indicators.appendChild(dot);
+    });
+  }
+
+  Array.from(indicators.querySelectorAll('.browse-carousel-dot')).forEach((dot, index) => {
+    const isSelected = carouselCards[index] === selectedCard;
+    dot.classList.toggle('is-active', isSelected);
+    dot.setAttribute('aria-pressed', String(isSelected));
+  });
+}
+
 function showGenrePage(sectionId, genre) {
   const sourceSection = document.getElementById(sectionId);
   const genrePageContainer = document.getElementById('genrePageContainer');
@@ -1585,6 +1691,7 @@ function applyBrowseSort() {
     card.style.display = index < 5 ? '' : 'none';
     browseTitlesContainer.appendChild(card);
   });
+  updateBrowseCarouselCardStates(browseTitlesContainer);
 }
 
 async function loadPendingUploads() {
