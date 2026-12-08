@@ -224,8 +224,10 @@
           <label for="browseAuthorFilter">Author
           <input id="browseAuthorFilter" type="search" placeholder="Filter by author" autocomplete="off">
           </label>
-          <label for="browseGenreFilter">Genre (comma-separated)
-            <input id="browseGenreFilter" type="search" placeholder="e.g. fantasy, romance" aria-label="Filter by one or more genres, separated by commas" autocomplete="off">
+          <label for="browseGenreFilter">Genre
+            <div id="browseGenreFilterControl" class="genre-filter-input">
+              <input id="browseGenreFilter" type="text" placeholder="Add a genre..." aria-label="Add a genre filter" autocomplete="off">
+            </div>
           </label>
           <button id="clearBrowseFiltersBtn" type="button">Clear filters</button>
         </div>

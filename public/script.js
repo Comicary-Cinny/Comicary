@@ -644,13 +644,37 @@ function setupEventListeners() {
 
   const browseAuthorFilter = document.getElementById('browseAuthorFilter');
   const browseGenreFilter = document.getElementById('browseGenreFilter');
+  const browseGenreFilterControl = document.getElementById('browseGenreFilterControl');
   const clearBrowseFiltersBtn = document.getElementById('clearBrowseFiltersBtn');
   if (browseAuthorFilter) browseAuthorFilter.addEventListener('input', renderBrowseTitles);
-  if (browseGenreFilter) browseGenreFilter.addEventListener('input', renderBrowseTitles);
+  if (browseGenreFilter && browseGenreFilterControl) {
+    browseGenreFilter.addEventListener('input', () => {
+      const entries = browseGenreFilter.value.split(',');
+      if (entries.length > 1) {
+        entries.slice(0, -1).forEach((genre) => addBrowseGenreChip(browseGenreFilterControl, genre));
+        browseGenreFilter.value = entries[entries.length - 1];
+      }
+      renderBrowseTitles();
+    });
+    browseGenreFilter.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ',') return;
+      event.preventDefault();
+      addBrowseGenreChip(browseGenreFilterControl, browseGenreFilter.value);
+      browseGenreFilter.value = '';
+      renderBrowseTitles();
+    });
+    browseGenreFilter.addEventListener('blur', () => {
+      if (!browseGenreFilter.value.trim()) return;
+      addBrowseGenreChip(browseGenreFilterControl, browseGenreFilter.value);
+      browseGenreFilter.value = '';
+      renderBrowseTitles();
+    });
+  }
   if (clearBrowseFiltersBtn) {
     clearBrowseFiltersBtn.addEventListener('click', () => {
       if (browseAuthorFilter) browseAuthorFilter.value = '';
       if (browseGenreFilter) browseGenreFilter.value = '';
+      browseGenreFilterControl?.querySelectorAll('.genre-filter-chip').forEach((chip) => chip.remove());
       renderBrowseTitles();
       browseAuthorFilter?.focus();
     });
@@ -1347,16 +1371,50 @@ function getFilteredUploads() {
 
 function getBrowseFilteredUploads() {
   const authorFilter = (document.getElementById('browseAuthorFilter')?.value || '').trim().toLowerCase();
-  const genreFilters = (document.getElementById('browseGenreFilter')?.value || '')
+  const browseGenreFilterControl = document.getElementById('browseGenreFilterControl');
+  const selectedGenres = Array.from(browseGenreFilterControl?.querySelectorAll('.genre-filter-chip') || [])
+    .map((chip) => chip.dataset.genre || '');
+  const pendingGenres = (document.getElementById('browseGenreFilter')?.value || '')
     .split(',')
     .map((genre) => genre.trim().toLowerCase())
     .filter(Boolean);
+  const genreFilters = [...selectedGenres.map((genre) => genre.toLowerCase()), ...pendingGenres];
   return getFilteredUploads().filter((upload) => {
     const author = String(upload.author || upload.uploadedBy || '').toLowerCase();
     const genres = String(upload.genre || 'Unspecified').split(',').map((genre) => genre.trim().toLowerCase());
     return (!authorFilter || author.includes(authorFilter)) &&
       (!genreFilters.length || genreFilters.some((filter) => genres.some((genre) => genre.includes(filter))));
   });
+}
+
+function addBrowseGenreChip(chipsContainer, genre) {
+  const value = String(genre || '').trim();
+  if (!chipsContainer || !value) return;
+
+  const duplicate = Array.from(chipsContainer.querySelectorAll('.genre-filter-chip'))
+    .some((chip) => (chip.dataset.genre || '').toLowerCase() === value.toLowerCase());
+  if (duplicate) return;
+
+  const chip = document.createElement('span');
+  chip.className = 'genre-filter-chip';
+  chip.dataset.genre = value;
+
+  const removeButton = document.createElement('button');
+  removeButton.type = 'button';
+  removeButton.className = 'genre-filter-chip-remove';
+  removeButton.setAttribute('aria-label', `Remove genre ${value}`);
+  removeButton.textContent = '×';
+  removeButton.addEventListener('click', () => {
+    chip.remove();
+    document.getElementById('browseGenreFilter')?.focus();
+    renderBrowseTitles();
+  });
+
+  const label = document.createElement('span');
+  label.textContent = value;
+  chip.append(removeButton, label);
+  const input = chipsContainer.querySelector('#browseGenreFilter');
+  chipsContainer.insertBefore(chip, input);
 }
 
 function setRequestStatus(element, message, retry) {
