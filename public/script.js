@@ -1347,12 +1347,15 @@ function getFilteredUploads() {
 
 function getBrowseFilteredUploads() {
   const authorFilter = (document.getElementById('browseAuthorFilter')?.value || '').trim().toLowerCase();
-  const genreFilter = (document.getElementById('browseGenreFilter')?.value || '').toLowerCase();
+  const genreFilters = (document.getElementById('browseGenreFilter')?.value || '')
+    .split(',')
+    .map((genre) => genre.trim().toLowerCase())
+    .filter(Boolean);
   return getFilteredUploads().filter((upload) => {
     const author = String(upload.author || upload.uploadedBy || '').toLowerCase();
     const genres = String(upload.genre || 'Unspecified').split(',').map((genre) => genre.trim().toLowerCase());
     return (!authorFilter || author.includes(authorFilter)) &&
-      (!genreFilter || genres.some((genre) => genre.includes(genreFilter)));
+      (!genreFilters.length || genreFilters.some((filter) => genres.some((genre) => genre.includes(filter))));
   });
 }
 
