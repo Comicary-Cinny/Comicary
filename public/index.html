@@ -209,6 +209,7 @@
             <select id="browseSortSelect" aria-label="Sort browse titles">
               <option value="popular">Most Popular</option>
               <option value="newest">Newest</option>
+              <option value="genre">Genre A-Z</option>
               <option value="alphabetical">A-Z</option>
             </select>
             <div class="custom-sort-dropdown" id="customSortDropdown">
@@ -224,9 +225,7 @@
           <input id="browseAuthorFilter" type="search" placeholder="Filter by author" autocomplete="off">
           </label>
           <label for="browseGenreFilter">Genre
-          <select id="browseGenreFilter">
-            <option value="">All genres</option>
-          </select>
+            <input id="browseGenreFilter" type="search" placeholder="Enter a genre" aria-label="Filter by genre" autocomplete="off">
           </label>
           <button id="clearBrowseFiltersBtn" type="button">Clear filters</button>
         </div>

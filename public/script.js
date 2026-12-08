@@ -646,7 +646,7 @@ function setupEventListeners() {
   const browseGenreFilter = document.getElementById('browseGenreFilter');
   const clearBrowseFiltersBtn = document.getElementById('clearBrowseFiltersBtn');
   if (browseAuthorFilter) browseAuthorFilter.addEventListener('input', renderBrowseTitles);
-  if (browseGenreFilter) browseGenreFilter.addEventListener('change', renderBrowseTitles);
+  if (browseGenreFilter) browseGenreFilter.addEventListener('input', renderBrowseTitles);
   if (clearBrowseFiltersBtn) {
     clearBrowseFiltersBtn.addEventListener('click', () => {
       if (browseAuthorFilter) browseAuthorFilter.value = '';
@@ -1350,29 +1350,10 @@ function getBrowseFilteredUploads() {
   const genreFilter = (document.getElementById('browseGenreFilter')?.value || '').toLowerCase();
   return getFilteredUploads().filter((upload) => {
     const author = String(upload.author || upload.uploadedBy || '').toLowerCase();
-    const genres = String(upload.genre || '').split(',').map((genre) => genre.trim().toLowerCase());
+    const genres = String(upload.genre || 'Unspecified').split(',').map((genre) => genre.trim().toLowerCase());
     return (!authorFilter || author.includes(authorFilter)) &&
-      (!genreFilter || genres.includes(genreFilter));
+      (!genreFilter || genres.some((genre) => genre.includes(genreFilter)));
   });
-}
-
-function populateBrowseGenreFilter(uploads) {
-  const select = document.getElementById('browseGenreFilter');
-  if (!select) return;
-
-  const selectedGenre = select.value;
-  const genres = new Map();
-  uploads.forEach((upload) => {
-    String(upload.genre || '').split(',').map((genre) => genre.trim()).filter(Boolean).forEach((genre) => {
-      if (!genres.has(genre.toLowerCase())) genres.set(genre.toLowerCase(), genre);
-    });
-  });
-
-  select.replaceChildren(new Option('All genres', ''));
-  Array.from(genres.entries())
-    .sort((first, second) => first[1].localeCompare(second[1]))
-    .forEach(([value, label]) => select.add(new Option(label, value)));
-  if (genres.has(selectedGenre)) select.value = selectedGenre;
 }
 
 function setRequestStatus(element, message, retry) {
@@ -1537,7 +1518,6 @@ async function loadTitles() {
     const uploads = await response.json();
     if (!Array.isArray(uploads)) throw new Error('Unexpected published-title response');
     loadedUploads = uploads;
-    populateBrowseGenreFilter(uploads);
     updateHomeFeaturedUploads(uploads);
 
     const homeTitlesContainer = document.getElementById('homeTitlesContainer');
@@ -1888,6 +1868,16 @@ function applyBrowseSort() {
   const sortMode = browseSortSelect.value;
 
   cards.sort((firstCard, secondCard) => {
+    if (sortMode === 'genre') {
+      const firstGenre = firstCard.querySelector('.title-card-genre').textContent
+        .replace(/^Genre:\s*/i, '').split(',')[0].trim();
+      const secondGenre = secondCard.querySelector('.title-card-genre').textContent
+        .replace(/^Genre:\s*/i, '').split(',')[0].trim();
+      return firstGenre.localeCompare(secondGenre) ||
+        firstCard.querySelector('.title-card-title').textContent.localeCompare(
+          secondCard.querySelector('.title-card-title').textContent
+        );
+    }
     if (sortMode === 'alphabetical') {
       return firstCard.querySelector('.title-card-title').textContent.localeCompare(
         secondCard.querySelector('.title-card-title').textContent
