@@ -159,6 +159,22 @@ const commentSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 const Comment = mongoose.model('Comment', commentSchema);
+const reportSchema = new mongoose.Schema({
+  _id: { type: String, default: uuidv4 },
+  reporterId: { type: String, ref: 'User', required: true },
+  targetType: { type: String, enum: ['title', 'comment'], required: true },
+  targetId: { type: String, required: true },
+  uploadId: { type: String, ref: 'Upload', required: true },
+  reason: { type: String, enum: ['inappropriate', 'spam', 'copyright', 'other'], required: true },
+  details: { type: String, default: '', maxlength: 500 },
+  status: { type: String, enum: ['open', 'dismissed', 'actioned'], default: 'open' },
+  createdAt: { type: Date, default: Date.now }
+});
+reportSchema.index(
+  { reporterId: 1, targetType: 1, targetId: 1, status: 1 },
+  { unique: true, partialFilterExpression: { status: 'open' } }
+);
+const Report = mongoose.model('Report', reportSchema);
 async function ensureAdminExists() {
   const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 10);
   const admin = await User.findOne({ username: ADMIN_USERNAME });
@@ -405,6 +421,147 @@ app.post('/api/uploads/:id/comments', createRateLimiter(30, 60 * 1000), async (r
       return res.status(401).json({ error: 'Invalid token' });
     }
     res.status(500).json({ error: 'Error saving comment' });
+  }
+});
+app.post('/api/reports', createRateLimiter(5, 15 * 60 * 1000), verifyToken, async (req, res) => {
+  const body = req.body || {};
+  const { targetType, targetId, reason } = body;
+  const details = typeof body.details === 'string' ? body.details.trim() : '';
+  const validReasons = ['inappropriate', 'spam', 'copyright', 'other'];
+
+  if (!['title', 'comment'].includes(targetType) ||
+      typeof targetId !== 'string' || !targetId.trim() || targetId.length > 100 ||
+      !validReasons.includes(reason) ||
+      (body.details !== undefined && typeof body.details !== 'string') ||
+      details.length > 500) {
+    return res.status(400).json({ error: 'A valid report target, reason, and details are required' });
+  }
+
+  try {
+    let uploadId = targetId;
+    if (targetType === 'title') {
+      const upload = await Upload.findById(targetId).select('_id status');
+      if (!upload || upload.status !== 'published') {
+        return res.status(404).json({ error: 'Title not found' });
+      }
+    } else {
+      const comment = await Comment.findById(targetId).select('uploadId');
+      if (!comment) return res.status(404).json({ error: 'Comment not found' });
+      const upload = await Upload.findById(comment.uploadId).select('_id status');
+      if (!upload || upload.status !== 'published') {
+        return res.status(404).json({ error: 'Title not found' });
+      }
+      uploadId = comment.uploadId;
+    }
+
+    const existingReport = await Report.findOne({
+      reporterId: req.user.id,
+      targetType,
+      targetId,
+      status: 'open'
+    }).select('_id');
+    if (existingReport) {
+      return res.status(409).json({ error: 'You already reported this item' });
+    }
+
+    const report = await Report.create({
+      reporterId: req.user.id,
+      targetType,
+      targetId,
+      uploadId,
+      reason,
+      details
+    });
+    return res.status(201).json({ success: true, id: report._id });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ error: 'You already reported this item' });
+    }
+    console.error('Error creating report:', error);
+    return res.status(500).json({ error: 'Unable to submit report' });
+  }
+});
+app.get('/api/reports', verifyToken, async (req, res) => {
+  if (!isAdminUser(req.user)) {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
+
+  try {
+    const reports = await Report.find({ status: 'open' })
+      .sort({ createdAt: 1 })
+      .limit(100)
+      .lean();
+    const uploadIds = [...new Set(reports.map((report) => report.uploadId))];
+    const commentIds = reports
+      .filter((report) => report.targetType === 'comment')
+      .map((report) => report.targetId);
+    const reporterIds = [...new Set(reports.map((report) => report.reporterId))];
+    const [uploads, comments, reporters] = await Promise.all([
+      Upload.find({ _id: { $in: uploadIds } }).select('title').lean(),
+      Comment.find({ _id: { $in: commentIds } }).select('text user').lean(),
+      User.find({ _id: { $in: reporterIds } }).select('username name').lean()
+    ]);
+    const uploadById = new Map(uploads.map((upload) => [upload._id, upload]));
+    const commentById = new Map(comments.map((comment) => [comment._id, comment]));
+    const reporterById = new Map(reporters.map((reporter) => [reporter._id, reporter]));
+
+    return res.json(reports.map((report) => {
+      const upload = uploadById.get(report.uploadId);
+      const comment = report.targetType === 'comment' ? commentById.get(report.targetId) : null;
+      const reporter = reporterById.get(report.reporterId);
+      return {
+        id: report._id,
+        targetType: report.targetType,
+        targetId: report.targetId,
+        uploadId: report.uploadId,
+        title: upload ? upload.title : 'Unavailable title',
+        targetText: comment ? comment.text : '',
+        targetAuthor: comment ? comment.user : '',
+        reason: report.reason,
+        details: report.details,
+        reporterName: reporter ? (reporter.name || reporter.username) : 'Former user',
+        createdAt: report.createdAt
+      };
+    }));
+  } catch (error) {
+    console.error('Error loading reports:', error);
+    return res.status(500).json({ error: 'Unable to load reports' });
+  }
+});
+app.patch('/api/reports/:id', verifyToken, async (req, res) => {
+  if (!isAdminUser(req.user)) {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
+  const status = req.body && req.body.status;
+  if (!['dismissed', 'actioned'].includes(status)) {
+    return res.status(400).json({ error: 'Report status must be dismissed or actioned' });
+  }
+
+  try {
+    const report = await Report.findOneAndUpdate(
+      { _id: req.params.id, status: 'open' },
+      { status },
+      { new: true, runValidators: true }
+    );
+    if (!report) return res.status(404).json({ error: 'Open report not found' });
+    return res.json({ success: true, status: report.status });
+  } catch (error) {
+    console.error('Error updating report:', error);
+    return res.status(500).json({ error: 'Unable to update report' });
+  }
+});
+app.delete('/api/comments/:id', verifyToken, async (req, res) => {
+  if (!isAdminUser(req.user)) {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
+
+  try {
+    const comment = await Comment.findByIdAndDelete(req.params.id);
+    if (!comment) return res.status(404).json({ error: 'Comment not found' });
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting comment:', error);
+    return res.status(500).json({ error: 'Unable to delete comment' });
   }
 });
 app.get('/api/uploads', (req, res, next) => {

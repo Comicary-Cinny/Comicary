@@ -33,7 +33,7 @@
       <div class="search-wrapper">
         <div class="search-box">
           <span class="search-icon">🔍</span>
-          <input type="text" id="navSearchInput" placeholder="Search">
+          <input type="search" id="navSearchInput" placeholder="Search titles" aria-label="Search titles">
         </div>
         <div id="searchSuggestions" class="search-suggestions" aria-live="polite"></div>
       </div>
@@ -76,6 +76,7 @@
         <div id="homeShowcase" class="home-showcase">
             <section class="feed-section home-recent-section">
                 <h3>Recent Published Titles</h3>
+                <p id="homeTitleLoadStatus" class="request-status" role="status" aria-live="polite"></p>
                 <div id="homeTitlesContainer" class="titles-grid-list"></div>
             </section>
             <aside id="homeFeaturedCard" class="home-featured-card" aria-label="Featured title preview" aria-live="off" style="display: none;">
@@ -133,6 +134,12 @@
     <div id="viewPublish" class="page-view" style="display: none;">
         <h2 class="section-title">Publish Submissions Queue</h2>
         <p class="section-desc">Review and publish pending submissions from all users. Click Publish to instantly publish, or Reject to remove.</p>
+
+        <section class="feed-section">
+            <h3>Community reports</h3>
+            <p id="reportsQueueStatus" class="request-status" role="status" aria-live="polite"></p>
+            <div id="reportsQueueContainer" class="reports-queue"></div>
+        </section>
         
         <section class="feed-section">
             <h3>All Pending Submissions</h3>
@@ -192,6 +199,7 @@
     <div id="viewBrowse" class="page-view" style="display: none;">
         <h2 class="section-title" id="browsePageTitle">Relevant Entries</h2>
         
+        <p id="browseTitleLoadStatus" class="request-status" role="status" aria-live="polite"></p>
         <div id="browseTitlesContainer" class="titles-media-grid browse-popular-grid"></div>
         <div id="browsePopularIndicators" class="browse-carousel-indicators" role="group" aria-label="Browse title carousel"></div>
         <div class="browse-genre-toolbar">
@@ -211,6 +219,18 @@
             </div>
           </div>
         </div>
+        <div class="browse-filter-controls" aria-label="Filter published titles">
+          <label for="browseAuthorFilter">Author
+          <input id="browseAuthorFilter" type="search" placeholder="Filter by author" autocomplete="off">
+          </label>
+          <label for="browseGenreFilter">Genre
+          <select id="browseGenreFilter">
+            <option value="">All genres</option>
+          </select>
+          </label>
+          <button id="clearBrowseFiltersBtn" type="button">Clear filters</button>
+        </div>
+        <p id="browseFilterStatus" class="request-status" role="status" aria-live="polite"></p>
         <div id="browseGenreSections" class="browse-genre-sections"></div>
     </div>
 
@@ -222,17 +242,18 @@
   </main>
 
   <div class="title-detail-modal-overlay" id="titleDetailModal" aria-hidden="true">
-    <div class="title-detail-modal">
+    <div class="title-detail-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitleName">
       <button class="close-detail-modal-btn" id="closeTitleDetailModalBtn" aria-label="Close details">&times;</button>
       <div class="title-detail-content">
         <div class="title-detail-image-wrap">
-          <img id="detailTitleImage" src="" alt="Title cover" class="title-detail-image">
+          <img id="detailTitleImage" src="" alt="Title cover" class="title-detail-image" loading="lazy" decoding="async" onerror="handleTitleImageError(this)">
         </div>
         <div class="title-detail-text">
           <div class="detail-header-actions">
             <div id="detailTitleRating" class="detail-rating-badge">⭐0</div>
             <div class="detail-actions-stack">
               <button id="detailBookmarkBtn" class="detail-bookmark-btn" type="button" aria-label="Bookmark title">☆</button>
+              <button id="detailReportBtn" class="detail-report-btn" type="button" aria-label="Report title">Report</button>
               <button id="detailDeleteBtn" class="detail-delete-btn" type="button" aria-label="Delete title" style="display:none;">🗑️</button>
             </div>
           </div>
@@ -253,14 +274,35 @@
           </div>
 
           <form id="commentForm" class="comment-form">
-            <input type="text" id="commentInput" placeholder="Add a comment..." maxlength="220" required>
+            <input type="text" id="commentInput" placeholder="Add a comment..." aria-label="Add a comment" maxlength="220" required>
             <button type="submit">Post</button>
           </form>
 
-          <div id="detailCommentsList" class="detail-comments-list"></div>
+          <div id="detailCommentsList" class="detail-comments-list" aria-live="polite"></div>
         </div>
       </div>
     </div>
+  </div>
+
+  <div class="report-modal-overlay" id="reportModal" aria-hidden="true">
+    <section class="report-modal" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
+      <button class="close-report-modal-btn" id="closeReportModalBtn" type="button" aria-label="Close report form">&times;</button>
+      <h3 id="reportModalTitle">Report content</h3>
+      <form id="reportForm">
+        <label for="reportReason">Reason</label>
+        <select id="reportReason" name="reason" required>
+          <option value="">Choose a reason</option>
+          <option value="inappropriate">Inappropriate content</option>
+          <option value="spam">Spam or misleading</option>
+          <option value="copyright">Copyright concern</option>
+          <option value="other">Other</option>
+        </select>
+        <label for="reportDetails">Additional details (optional)</label>
+        <textarea id="reportDetails" name="details" maxlength="500" rows="4"></textarea>
+        <p id="reportFormStatus" class="request-status" role="status" aria-live="polite"></p>
+        <button id="submitReportBtn" type="submit">Submit report</button>
+      </form>
+    </section>
   </div>
 
   <div class="auth-modal-overlay" id="authModal">

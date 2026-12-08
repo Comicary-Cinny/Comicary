@@ -117,6 +117,26 @@ Both return a JWT and user profile on success.
 **GET `/api/uploads/:id/image`**
 - Retrieve encoded image for a specific upload
 
+### Community reports
+
+**POST `/api/reports`**
+- Requires: `Authorization: Bearer <token>` header
+- Body: `{ targetType: "title" | "comment", targetId, reason, details? }`
+- Reasons: `inappropriate`, `spam`, `copyright`, or `other`
+- Reports are rate-limited and duplicate open reports by the same account are rejected
+
+**GET `/api/reports`**
+- Admin only; returns up to 100 open reports for the moderation queue
+
+**PATCH `/api/reports/:id`**
+- Admin only; body status must be `dismissed` or `actioned`
+
+**DELETE `/api/comments/:id`**
+- Admin only; removes a reported comment
+- Admins can remove reported title listings through `DELETE /api/uploads/:id`
+
+The Browse page filters published title metadata by author and genre. Pending submissions remain private and are reviewed in the admin publishing queue.
+
 ---
 
 ## ⚙️ Configuration (.env)
@@ -162,8 +182,9 @@ Keyboard/context-menu deterrents only discourage casual copying; they cannot pre
 ✅ **Password Hashing**: bcryptjs (10-salt rounds)
 ✅ **JWT Tokens**: 7-day expiry, signed with secret
 ✅ **CORS**: Disabled by default; configurable origin allowlist
-✅ **Rate limits**: Authentication and comment submissions are throttled
+✅ **Rate limits**: Authentication, comment, and report submissions are throttled
 ✅ **Authorization**: Pending submissions and images are restricted to their owner and admins
+✅ **Moderation**: Signed-in users can report titles and comments; admins can review reports and remove content
 ✅ **Input validation**: Password strength, image data, and profile fields are checked
 ✅ **Response headers**: MIME sniffing and framing protections enabled
 

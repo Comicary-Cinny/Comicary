@@ -23,7 +23,7 @@ async function loadPrivateImage(image, url) {
     image.src = objectUrl;
   } catch (error) {
     console.error('Error loading private image:', error);
-    image.style.display = 'none';
+    handleTitleImageError(image);
   }
 }
 let authState = {
@@ -36,6 +36,9 @@ let authState = {
 let loadedUploads = [];
 let activeDetailUploadId = null;
 let activeDetailUploadStatus = null;
+let detailModalReturnFocus = null;
+let reportModalReturnFocus = null;
+let activeReportTarget = null;
 let uploadPendingDelete = null;
 let bookmarkViewActive = false;
 let currentSearchQuery = '';
@@ -178,6 +181,59 @@ function setupEventListeners() {
     });
   }
 
+  function handleTitleImageError(image) {
+    if (!image || image.dataset.imageErrorHandled) return;
+    image.dataset.imageErrorHandled = 'true';
+    image.style.display = 'none';
+    const fallback = document.createElement('span');
+    fallback.className = 'image-load-fallback';
+    fallback.setAttribute('role', 'img');
+    fallback.setAttribute('aria-label', 'Cover image unavailable');
+    fallback.textContent = 'Cover unavailable';
+    image.parentElement?.appendChild(fallback);
+  }
+
+  function resetTitleImage(image) {
+    image.parentElement?.querySelector('.image-load-fallback')?.remove();
+    image.dataset.imageErrorHandled = '';
+    image.style.display = '';
+  }
+
+  function handleTitleCardKeydown(event, card) {
+    if (event.target !== card || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    card.click();
+  }
+
+  function handleActivationKeydown(event, element) {
+    if (!['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    element.click();
+  }
+
+  function keepFocusInsideDialog(event, dialog, closeDialog) {
+    if (event.key === 'Escape') {
+      closeDialog();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+
+    const focusable = Array.from(dialog.querySelectorAll(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    )).filter((element) => element.offsetParent !== null);
+    if (!focusable.length) return;
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   if (homeFeaturedCard) {
     homeFeaturedCard.addEventListener('mouseenter', () => {
       homeFeaturedRotationPaused = true;
@@ -241,6 +297,40 @@ function setupEventListeners() {
     detailModal.addEventListener('click', (event) => {
       if (event.target === detailModal) closeTitleDetailModal();
     });
+    detailModal.addEventListener('keydown', (event) => {
+      keepFocusInsideDialog(event, detailModal, closeTitleDetailModal);
+    });
+  }
+
+  const reportModal = document.getElementById('reportModal');
+  const closeReportModalBtn = document.getElementById('closeReportModalBtn');
+  const reportForm = document.getElementById('reportForm');
+  const detailReportBtn = document.getElementById('detailReportBtn');
+  const detailCommentsList = document.getElementById('detailCommentsList');
+  const reportsQueueContainer = document.getElementById('reportsQueueContainer');
+  if (closeReportModalBtn) closeReportModalBtn.addEventListener('click', closeReportModal);
+  if (reportModal) {
+    reportModal.addEventListener('click', (event) => {
+      if (event.target === reportModal) closeReportModal();
+    });
+    reportModal.addEventListener('keydown', (event) => {
+      keepFocusInsideDialog(event, reportModal, closeReportModal);
+    });
+  }
+  if (reportForm) reportForm.addEventListener('submit', handleReportSubmit);
+  if (detailReportBtn) {
+    detailReportBtn.addEventListener('click', () => {
+      if (activeDetailUploadId) openReportForm('title', activeDetailUploadId);
+    });
+  }
+  if (detailCommentsList) {
+    detailCommentsList.addEventListener('click', (event) => {
+      const reportButton = event.target.closest('.comment-report-btn');
+      if (reportButton) openReportForm('comment', reportButton.dataset.commentId);
+    });
+  }
+  if (reportsQueueContainer) {
+    reportsQueueContainer.addEventListener('click', handleReportQueueAction);
   }
 
   const detailSynopsisToggleBtn = document.getElementById('detailSynopsisToggleBtn');
@@ -526,6 +616,7 @@ function setupEventListeners() {
     if (navProfile) navProfile.classList.remove('active-tab');
     if (navPending) navPending.classList.remove('active-tab');
     loadPublishQueue();
+    loadReports();
   });
 
   if (navBookmarksBtn) {
@@ -549,6 +640,20 @@ function setupEventListeners() {
 
   if (browseSortSelect) {
     browseSortSelect.addEventListener('change', applyBrowseSort);
+  }
+
+  const browseAuthorFilter = document.getElementById('browseAuthorFilter');
+  const browseGenreFilter = document.getElementById('browseGenreFilter');
+  const clearBrowseFiltersBtn = document.getElementById('clearBrowseFiltersBtn');
+  if (browseAuthorFilter) browseAuthorFilter.addEventListener('input', renderBrowseTitles);
+  if (browseGenreFilter) browseGenreFilter.addEventListener('change', renderBrowseTitles);
+  if (clearBrowseFiltersBtn) {
+    clearBrowseFiltersBtn.addEventListener('click', () => {
+      if (browseAuthorFilter) browseAuthorFilter.value = '';
+      if (browseGenreFilter) browseGenreFilter.value = '';
+      renderBrowseTitles();
+      browseAuthorFilter?.focus();
+    });
   }
 
   const customSortDropdown = document.getElementById('customSortDropdown');
@@ -1235,9 +1340,150 @@ function getFilteredUploads() {
 
   return baseUploads.filter(upload => {
     const title = (upload.title || '').toLowerCase();
-    const author = (upload.author || '').toLowerCase();
+    const author = (upload.author || upload.uploadedBy || '').toLowerCase();
     return title.includes(currentSearchQuery) || author.includes(currentSearchQuery);
   });
+}
+
+function getBrowseFilteredUploads() {
+  const authorFilter = (document.getElementById('browseAuthorFilter')?.value || '').trim().toLowerCase();
+  const genreFilter = (document.getElementById('browseGenreFilter')?.value || '').toLowerCase();
+  return getFilteredUploads().filter((upload) => {
+    const author = String(upload.author || upload.uploadedBy || '').toLowerCase();
+    const genres = String(upload.genre || '').split(',').map((genre) => genre.trim().toLowerCase());
+    return (!authorFilter || author.includes(authorFilter)) &&
+      (!genreFilter || genres.includes(genreFilter));
+  });
+}
+
+function populateBrowseGenreFilter(uploads) {
+  const select = document.getElementById('browseGenreFilter');
+  if (!select) return;
+
+  const selectedGenre = select.value;
+  const genres = new Map();
+  uploads.forEach((upload) => {
+    String(upload.genre || '').split(',').map((genre) => genre.trim()).filter(Boolean).forEach((genre) => {
+      if (!genres.has(genre.toLowerCase())) genres.set(genre.toLowerCase(), genre);
+    });
+  });
+
+  select.replaceChildren(new Option('All genres', ''));
+  Array.from(genres.entries())
+    .sort((first, second) => first[1].localeCompare(second[1]))
+    .forEach(([value, label]) => select.add(new Option(label, value)));
+  if (genres.has(selectedGenre)) select.value = selectedGenre;
+}
+
+function setRequestStatus(element, message, retry) {
+  if (!element) return;
+  element.setAttribute('role', retry ? 'alert' : 'status');
+  element.setAttribute('aria-live', retry ? 'assertive' : 'polite');
+  element.replaceChildren();
+  if (!message) return;
+
+  const text = document.createElement('span');
+  text.textContent = message;
+  element.appendChild(text);
+  if (retry) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'request-retry-btn';
+    button.textContent = 'Try again';
+    button.addEventListener('click', retry);
+    element.appendChild(button);
+  }
+}
+
+function setContainerStatus(container, message, retry) {
+  if (!container) return;
+  const status = document.createElement('p');
+  status.className = 'empty-state';
+  status.setAttribute('role', 'alert');
+  status.textContent = message;
+  container.replaceChildren(status);
+  if (retry) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'request-retry-btn';
+    button.textContent = 'Try again';
+    button.addEventListener('click', retry);
+    container.appendChild(button);
+  }
+}
+
+function setTitleLoadStatus(message, retry) {
+  ['homeTitleLoadStatus', 'browseTitleLoadStatus'].forEach((id) => {
+    setRequestStatus(document.getElementById(id), message, retry);
+  });
+}
+
+function createTitleCardMarkup(upload) {
+  const avgRating = upload.avgRating || 0;
+  const isBookmarked = isUploadBookmarked(upload.id);
+  const escapedId = escapeHtml(upload.id);
+  const escapedTitle = escapeHtml(upload.title);
+  return `
+    <div class="title-card" data-upload-id="${escapedId}" data-rating="${escapeHtml(avgRating)}" data-ratings="${escapeHtml(upload.totalRatings || 0)}" data-date="${escapeHtml(upload.uploadedAt || '')}" role="group" tabindex="0" aria-label="Title details for ${escapedTitle}. Press Enter or Space to open." onclick="openTitleDetailsFromCard(this, event)" onkeydown="handleTitleCardKeydown(event, this)">
+      <div class="title-card-image-container">
+        <img src="${API_URL}/uploads/${escapedId}/image" alt="${escapedTitle} cover" class="title-card-image" loading="lazy" decoding="async" onerror="handleTitleImageError(this)">
+        <button class="title-card-comment-btn" data-upload-id="${escapedId}" onclick="openCommentSection(this, event)" aria-label="Open comments for ${escapedTitle}">💬</button>
+        <div class="title-card-top-stack">
+          <div class="title-card-rating-compact" data-upload-id="${escapedId}" role="button" tabindex="0" aria-label="Rate ${escapedTitle}" onclick="expandRating(this, event)" onkeydown="handleActivationKeydown(event, this)">
+            <span class="rating-display">⭐${escapeHtml(avgRating)}</span>
+          </div>
+          <button class="title-card-bookmark-btn ${isBookmarked ? 'is-bookmarked' : ''}" data-upload-id="${escapedId}" onclick="toggleBookmark('${escapedId}', event)" aria-label="${isBookmarked ? 'Remove bookmark for' : 'Bookmark'} ${escapedTitle}">
+            ${isBookmarked ? '★' : '☆'}
+          </button>
+        </div>
+      </div>
+      <div class="title-card-info">
+        <h4 class="title-card-title">${escapedTitle}</h4>
+        <p class="title-card-author">by ${escapeHtml(upload.author || upload.uploadedBy)}</p>
+        <p class="title-card-synopsis">${escapeHtml(upload.synopsis || 'No synopsis available.')}</p>
+        <p class="title-card-genre">Genre: ${escapeHtml(upload.genre || 'Unspecified')}</p>
+      </div>
+      <div class="title-card-rating-expanded" data-upload-id="${escapedId}" style="display: none;">
+        <div class="stars" data-upload-id="${escapedId}">
+          ${[1, 2, 3, 4, 5].map(star => `
+            <button type="button" class="star" data-rating="${star}" aria-label="Rate ${star} out of 5 stars">★</button>
+          `).join('')}
+        </div>
+        <button class="rating-close-btn" onclick="collapseRating(this, event)" aria-label="Close rating">✕</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderBrowseTitles() {
+  const browseTitlesContainer = document.getElementById('browseTitlesContainer');
+  const browseGenreSections = document.getElementById('browseGenreSections');
+  if (!browseTitlesContainer) return;
+
+  const visibleUploads = getBrowseFilteredUploads();
+  const titleHTML = visibleUploads.map(createTitleCardMarkup).join('');
+  const hasFilters = Boolean(
+    document.getElementById('browseAuthorFilter')?.value.trim() ||
+    document.getElementById('browseGenreFilter')?.value
+  );
+  browseTitlesContainer.innerHTML = titleHTML || (
+    hasFilters
+      ? '<p class="empty-state">No titles match these filters.</p>'
+      : bookmarkViewActive
+        ? '<p class="empty-state">No bookmarked titles yet.</p>'
+        : '<p class="empty-state">No published titles yet.</p>'
+  );
+  browseTitlesContainer.setAttribute('aria-busy', 'false');
+  attachRatingListeners(browseTitlesContainer);
+  renderBrowseGenreSections(browseTitlesContainer, browseGenreSections);
+  applyBrowseSort();
+
+  const filterStatus = document.getElementById('browseFilterStatus');
+  if (filterStatus) {
+    filterStatus.textContent = hasFilters
+      ? `${visibleUploads.length} title${visibleUploads.length === 1 ? '' : 's'} match your filters.`
+      : '';
+  }
 }
 
 function hideSearchSuggestions() {
@@ -1252,7 +1498,7 @@ function renderSearchResults() {
   const searchSuggestions = document.getElementById('searchSuggestions');
   if (!searchSuggestions) return;
 
-  const matches = getFilteredUploads();
+  const matches = getBrowseFilteredUploads();
 
   if (!currentSearchQuery) {
     hideSearchSuggestions();
@@ -1282,15 +1528,22 @@ function renderSearchResults() {
 }
 
 async function loadTitles() {
+  setTitleLoadStatus('Loading titles...');
+  document.getElementById('homeTitlesContainer')?.setAttribute('aria-busy', 'true');
+  document.getElementById('browseTitlesContainer')?.setAttribute('aria-busy', 'true');
   try {
     const response = await fetch(API_URL + '/uploads?status=published');
+    if (!response.ok) throw new Error('Unable to fetch published titles');
     const uploads = await response.json();
+    if (!Array.isArray(uploads)) throw new Error('Unexpected published-title response');
     loadedUploads = uploads;
+    populateBrowseGenreFilter(uploads);
     updateHomeFeaturedUploads(uploads);
 
     const homeTitlesContainer = document.getElementById('homeTitlesContainer');
-    const browseTitlesContainer = document.getElementById('browseTitlesContainer');
-    const browseGenreSections = document.getElementById('browseGenreSections');
+    setTitleLoadStatus('');
+    homeTitlesContainer?.setAttribute('aria-busy', 'false');
+    document.getElementById('browseTitlesContainer')?.setAttribute('aria-busy', 'false');
 
     if (currentSearchQuery) {
       renderSearchResults();
@@ -1298,50 +1551,11 @@ async function loadTitles() {
     }
 
     const visibleUploads = getFilteredUploads();
-
-    const titleHTML = visibleUploads
-      .map(upload => {
-        const avgRating = upload.avgRating || 0;
-        const totalRatings = upload.totalRatings || 0;
-        const isBookmarked = isUploadBookmarked(upload.id);
-        const bookmarkMarkup = `
-          <button class="title-card-bookmark-btn ${isBookmarked ? 'is-bookmarked' : ''}" data-upload-id="${escapeHtml(upload.id)}" onclick="toggleBookmark('${escapeHtml(upload.id)}', event)" aria-label="Bookmark title">
-            ${isBookmarked ? '★' : '☆'}
-          </button>
-        `;
-        return `
-          <div class="title-card" data-upload-id="${escapeHtml(upload.id)}" data-rating="${escapeHtml(avgRating)}" data-date="${escapeHtml(upload.createdAt || '')}" onclick="openTitleDetailsFromCard(this, event)">
-            <div class="title-card-image-container">
-              <img src="${API_URL}/uploads/${escapeHtml(upload.id)}/image" alt="${escapeHtml(upload.title)}" class="title-card-image" onerror="this.style.display='none'">
-              <button class="title-card-comment-btn" data-upload-id="${escapeHtml(upload.id)}" onclick="openCommentSection(this, event)" aria-label="Open comments">💬</button>
-              <div class="title-card-top-stack">
-                <div class="title-card-rating-compact" data-upload-id="${escapeHtml(upload.id)}" onclick="expandRating(this, event)">
-                  <span class="rating-display">⭐${escapeHtml(avgRating)}</span>
-                </div>
-                ${bookmarkMarkup}
-              </div>
-            </div>
-            <div class="title-card-info">
-              <h4 class="title-card-title">${escapeHtml(upload.title)}</h4>
-              <p class="title-card-author">by ${escapeHtml(upload.author || upload.uploadedBy)}</p>
-              <p class="title-card-synopsis">${escapeHtml(upload.synopsis || 'No synopsis available.')}</p>
-              <p class="title-card-genre">Genre: ${escapeHtml(upload.genre || 'Unspecified')}</p>
-            </div>
-            <div class="title-card-rating-expanded" data-upload-id="${escapeHtml(upload.id)}" style="display: none;">
-              <div class="stars" data-upload-id="${escapeHtml(upload.id)}">
-                ${[1, 2, 3, 4, 5].map(star => `
-                  <span class="star" data-rating="${star}" style="cursor: pointer; color: #aaa;">★</span>
-                `).join('')}
-              </div>
-              <button class="rating-close-btn" onclick="collapseRating(this, event)">✕</button>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
+    const titleHTML = visibleUploads.map(createTitleCardMarkup).join('');
 
     if (homeTitlesContainer) {
-      homeTitlesContainer.innerHTML = titleHTML || '<p>No published titles yet.</p>';
+      homeTitlesContainer.innerHTML = titleHTML || '<p class="empty-state">No published titles yet.</p>';
+      homeTitlesContainer.setAttribute('aria-busy', 'false');
       homeTitlesContainer.querySelectorAll('.title-card').forEach((card, index) => {
         if (index >= 6) {
           card.remove();
@@ -1353,23 +1567,19 @@ async function loadTitles() {
       attachRatingListeners(homeTitlesContainer);
     }
 
-    if (browseTitlesContainer) {
-      browseTitlesContainer.innerHTML = titleHTML || (bookmarkViewActive ? '<p>No bookmarked titles yet.</p>' : '<p>No published titles yet.</p>');
-      attachRatingListeners(browseTitlesContainer);
-      renderBrowseGenreSections(browseTitlesContainer, browseGenreSections);
-      applyBrowseSort();
-    }
+    renderBrowseTitles();
 
     const browsePageTitle = document.getElementById('browsePageTitle');
     if (browsePageTitle) browsePageTitle.textContent = bookmarkViewActive ? 'Bookmarked' : 'Browse';
+    const browseGenreSections = document.getElementById('browseGenreSections');
     if (browseGenreSections) browseGenreSections.style.display = bookmarkViewActive ? 'none' : '';
     if (browseAllLink) browseAllLink.style.display = bookmarkViewActive ? 'none' : '';
   } catch (error) {
     console.error('Error loading titles:', error);
-    const homeTitlesContainer = document.getElementById('homeTitlesContainer');
-    if (homeTitlesContainer) {
-      homeTitlesContainer.innerHTML = '<p style="color: red;">⚠️ Cannot connect to server. Is it running on localhost:3000?</p>';
-    }
+    const message = 'Could not load titles. Check your connection and try again.';
+    setTitleLoadStatus(message, loadTitles);
+    document.getElementById('homeTitlesContainer')?.setAttribute('aria-busy', 'false');
+    document.getElementById('browseTitlesContainer')?.setAttribute('aria-busy', 'false');
   }
 }
 
@@ -1384,10 +1594,12 @@ function renderHomeFeaturedUpload(upload) {
   if (!showcase || !card || !image || !title || !author || !genre || !detailsButton) return;
 
   homeFeaturedUploadId = upload.id;
-  image.style.display = 'block';
+  resetTitleImage(image);
+  image.loading = 'lazy';
+  image.decoding = 'async';
   image.alt = upload.title || 'Featured title cover';
   image.onerror = () => {
-    image.style.display = 'none';
+    handleTitleImageError(image);
   };
   image.src = `${API_URL}/uploads/${encodeURIComponent(upload.id)}/image`;
   title.textContent = upload.title || 'Untitled';
@@ -1684,7 +1896,8 @@ function applyBrowseSort() {
     if (sortMode === 'newest') {
       return new Date(secondCard.dataset.date || 0) - new Date(firstCard.dataset.date || 0);
     }
-    return Number(secondCard.dataset.rating || 0) - Number(firstCard.dataset.rating || 0);
+    return Number(secondCard.dataset.ratings || 0) - Number(firstCard.dataset.ratings || 0) ||
+      Number(secondCard.dataset.rating || 0) - Number(firstCard.dataset.rating || 0);
   });
 
   cards.forEach((card, index) => {
@@ -1706,13 +1919,15 @@ async function loadPendingUploads() {
         'Authorization': `Bearer ${authState.token}`
       }
     });
+    if (!response.ok) throw new Error('Unable to fetch pending submissions');
     const uploads = await response.json();
+    if (!Array.isArray(uploads)) throw new Error('Unexpected pending-submission response');
 
     const pendingContainer = document.getElementById('pendingTitlesContainer');
     if (!pendingContainer) return;
 
     if (uploads.length === 0) {
-      pendingContainer.innerHTML = '<p>No pending submissions. Upload a new title to get started!</p>';
+      pendingContainer.innerHTML = '<p class="empty-state">No pending submissions. Upload a new title to get started!</p>';
       return;
     }
 
@@ -1720,7 +1935,7 @@ async function loadPendingUploads() {
       .map(upload => `
         <div class="title-card" data-upload-id="${escapeHtml(upload.id)}">
           <div class="title-card-image-container">
-            <img data-private-image="${API_URL}/uploads/${escapeHtml(upload.id)}/image" alt="${escapeHtml(upload.title)}" class="title-card-image" onerror="this.style.display='none'">
+            <img data-private-image="${API_URL}/uploads/${escapeHtml(upload.id)}/image" alt="${escapeHtml(upload.title)} cover" class="title-card-image" loading="lazy" decoding="async" onerror="handleTitleImageError(this)">
             <div class="title-card-top-stack">
               <span class="status-badge pending-badge">⏳ Pending</span>
               <div style="display: flex; gap: 8px;">
@@ -1746,9 +1961,7 @@ async function loadPendingUploads() {
   } catch (error) {
     console.error('Error loading pending uploads:', error);
     const pendingContainer = document.getElementById('pendingTitlesContainer');
-    if (pendingContainer) {
-      pendingContainer.innerHTML = '<p style="color: red;">⚠️ Error loading pending submissions.</p>';
-    }
+    setContainerStatus(pendingContainer, 'Could not load pending submissions. Check your connection and try again.', loadPendingUploads);
   }
 }
 
@@ -1762,21 +1975,23 @@ async function loadPublishQueue() {
     const response = await fetch(`${API_URL}/uploads?status=pending`, {
       headers: { 'Authorization': `Bearer ${authState.token}` }
     });
+    if (!response.ok) throw new Error('Unable to fetch pending submissions');
     const uploads = await response.json();
+    if (!Array.isArray(uploads)) throw new Error('Unexpected pending-submission response');
 
     const publishContainer = document.getElementById('publishQueueContainer');
     if (!publishContainer) return;
 
     if (uploads.length === 0) {
-      publishContainer.innerHTML = '<p>No pending submissions in the queue.</p>';
+      publishContainer.innerHTML = '<p class="empty-state">No pending submissions in the queue.</p>';
       return;
     }
 
     const titleHTML = uploads
       .map(upload => `
-        <div class="title-card" data-upload-id="${escapeHtml(upload.id)}" onclick="openTitleDetailsFromPublishQueue(this, event)">
+        <div class="title-card" data-upload-id="${escapeHtml(upload.id)}" role="group" tabindex="0" aria-label="Pending title ${escapeHtml(upload.title)}. Press Enter or Space to review." onclick="openTitleDetailsFromPublishQueue(this, event)" onkeydown="handleTitleCardKeydown(event, this)">
           <div class="title-card-image-container">
-            <img data-private-image="${API_URL}/uploads/${escapeHtml(upload.id)}/image" alt="${escapeHtml(upload.title)}" class="title-card-image" onerror="this.style.display='none'">
+            <img data-private-image="${API_URL}/uploads/${escapeHtml(upload.id)}/image" alt="${escapeHtml(upload.title)} cover" class="title-card-image" loading="lazy" decoding="async" onerror="handleTitleImageError(this)">
             <div class="title-card-top-stack">
               <span class="status-badge pending-badge">⏳ Pending</span>
               <div style="display: flex; gap: 8px;">
@@ -1803,9 +2018,7 @@ async function loadPublishQueue() {
   } catch (error) {
     console.error('Error loading publish queue:', error);
     const publishContainer = document.getElementById('publishQueueContainer');
-    if (publishContainer) {
-      publishContainer.innerHTML = '<p style="color: red;">⚠️ Error loading pending submissions.</p>';
-    }
+    setContainerStatus(publishContainer, 'Could not load pending submissions. Check your connection and try again.', loadPublishQueue);
   }
 }
 
@@ -2090,6 +2303,7 @@ function openTitleDetails(uploadId, focusComments = false) {
   activeDetailUploadId = uploadId;
   const modal = document.getElementById('titleDetailModal');
   if (!modal) return;
+  detailModalReturnFocus = document.activeElement;
 
   const detailImage = document.getElementById('detailTitleImage');
   const detailTitle = document.getElementById('detailTitleName');
@@ -2098,9 +2312,16 @@ function openTitleDetails(uploadId, focusComments = false) {
   const detailRating = document.getElementById('detailTitleRating');
   const detailDeleteBtn = document.getElementById('detailDeleteBtn');
   const detailBookmarkBtn = document.getElementById('detailBookmarkBtn');
+  const detailReportBtn = document.getElementById('detailReportBtn');
   const commentsSection = document.getElementById('detailCommentsSection');
 
-  if (detailImage) detailImage.src = `${API_URL}/uploads/${upload.id}/image`;
+  activeDetailUploadStatus = null;
+  if (detailImage) {
+    resetTitleImage(detailImage);
+    detailImage.alt = `${upload.title || 'Title'} cover`;
+    detailImage.onerror = () => handleTitleImageError(detailImage);
+    detailImage.src = `${API_URL}/uploads/${upload.id}/image`;
+  }
   if (detailTitle) detailTitle.textContent = upload.title || 'Untitled';
   if (detailAuthor) detailAuthor.textContent = `by ${upload.author || upload.uploadedBy || 'Unknown author'}`;
   if (detailGenre) detailGenre.textContent = `Genre: ${upload.genre || 'Unspecified'}`;
@@ -2116,6 +2337,7 @@ function openTitleDetails(uploadId, focusComments = false) {
     };
   }
   if (detailBookmarkBtn) {
+    detailBookmarkBtn.style.display = '';
     detailBookmarkBtn.setAttribute('data-upload-id', upload.id);
     detailBookmarkBtn.onclick = (event) => {
       event.stopPropagation();
@@ -2123,22 +2345,32 @@ function openTitleDetails(uploadId, focusComments = false) {
     };
     syncDetailBookmarkButton();
   }
+  if (detailReportBtn) detailReportBtn.style.display = '';
 
   renderComments(uploadId);
   modal.classList.add('active');
+  modal.setAttribute('aria-hidden', 'false');
+  document.getElementById('closeTitleDetailModalBtn')?.focus();
 
   if (focusComments && commentsSection) {
     setTimeout(() => {
       commentsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.getElementById('commentInput')?.focus();
     }, 120);
   }
 }
 
 function openTitleDetailsForPending(uploadId) {
+  detailModalReturnFocus = document.activeElement;
   fetch(`${API_URL}/uploads?status=pending`, {
     headers: { 'Authorization': `Bearer ${authState.token}` }
   })
-    .then(res => res.json())
+    .then(async (response) => {
+      const uploads = await response.json();
+      if (!response.ok) throw new Error(uploads.error || 'Unable to load pending submissions');
+      if (!Array.isArray(uploads)) throw new Error('Unexpected pending-submission response');
+      return uploads;
+    })
     .then(uploads => {
       const upload = uploads.find(item => item.id === uploadId);
       if (!upload) {
@@ -2158,12 +2390,17 @@ function openTitleDetailsForPending(uploadId) {
       const detailRating = document.getElementById('detailTitleRating');
       const detailDeleteBtn = document.getElementById('detailDeleteBtn');
       const detailBookmarkBtn = document.getElementById('detailBookmarkBtn');
+      const detailReportBtn = document.getElementById('detailReportBtn');
       const commentsSection = document.getElementById('detailCommentsSection');
       const detailAdminActions = document.getElementById('detailAdminActions');
       const detailPublishBtn = document.getElementById('detailPublishBtn');
       const detailRejectBtn = document.getElementById('detailRejectBtn');
 
-      if (detailImage) loadPrivateImage(detailImage, `${API_URL}/uploads/${upload.id}/image`);
+      if (detailImage) {
+        resetTitleImage(detailImage);
+        detailImage.alt = `${upload.title || 'Title'} cover`;
+        loadPrivateImage(detailImage, `${API_URL}/uploads/${upload.id}/image`);
+      }
       if (detailTitle) detailTitle.textContent = upload.title || 'Untitled';
       if (detailAuthor) detailAuthor.textContent = `by ${upload.author || upload.uploadedBy || 'Unknown author'}`;
       if (detailGenre) detailGenre.textContent = `Genre: ${upload.genre || 'Unspecified'}`;
@@ -2171,6 +2408,7 @@ function openTitleDetailsForPending(uploadId) {
       if (detailRating) detailRating.textContent = `⏳ Pending Review`;
       if (detailDeleteBtn) detailDeleteBtn.style.display = 'none';
       if (detailBookmarkBtn) detailBookmarkBtn.style.display = 'none';
+      if (detailReportBtn) detailReportBtn.style.display = 'none';
       if (commentsSection) commentsSection.style.display = 'none';
       if (detailAdminActions) {
         detailAdminActions.style.display = 'flex';
@@ -2193,28 +2431,38 @@ function openTitleDetailsForPending(uploadId) {
       }
 
       modal.classList.add('active');
+      modal.setAttribute('aria-hidden', 'false');
+      document.getElementById('closeTitleDetailModalBtn')?.focus();
     })
     .catch(error => {
       console.error('Error loading pending upload:', error);
-      alert('Error loading submission details.');
+      alert(error.message || 'Error loading submission details.');
     });
 }
 
 function closeTitleDetailModal() {
   const modal = document.getElementById('titleDetailModal');
-  if (modal) modal.classList.remove('active');
+  if (modal) {
+    modal.classList.remove('active');
+    modal.setAttribute('aria-hidden', 'true');
+  }
   activeDetailUploadStatus = null;
+  document.getElementById('detailReportBtn')?.style.removeProperty('display');
   const commentsSection = document.getElementById('detailCommentsSection');
   const detailAdminActions = document.getElementById('detailAdminActions');
   
   if (commentsSection) commentsSection.style.display = 'block';
   if (detailAdminActions) detailAdminActions.style.display = 'none';
+  if (detailModalReturnFocus && detailModalReturnFocus.isConnected) detailModalReturnFocus.focus();
+  detailModalReturnFocus = null;
 }
 
 async function renderComments(uploadId) {
   const list = document.getElementById('detailCommentsList');
   if (!list) return;
 
+  list.setAttribute('aria-busy', 'true');
+  list.innerHTML = '<p class="empty-comments">Loading comments...</p>';
   let comments;
   try {
     const response = await fetch(`${API_URL}/uploads/${uploadId}/comments`);
@@ -2223,9 +2471,11 @@ async function renderComments(uploadId) {
   } catch (error) {
     console.error('Error loading comments:', error);
     list.innerHTML = '<p class="empty-comments">Comments could not be loaded.</p>';
+    list.setAttribute('aria-busy', 'false');
     return;
   }
 
+  list.setAttribute('aria-busy', 'false');
   if (!comments.length) {
     list.innerHTML = '<p class="empty-comments">No comments yet. Be the first to leave one.</p>';
     return;
@@ -2240,11 +2490,193 @@ async function renderComments(uploadId) {
         <div class="comment-user-header">
           ${profilePic}
           <div class="comment-user">${escapeHtml(comment.user || 'Guest')}</div>
+          <button type="button" class="comment-report-btn" data-comment-id="${escapeHtml(comment._id)}" aria-label="Report comment by ${escapeHtml(comment.user || 'Guest')}">Report</button>
         </div>
         <div class="comment-text">${escapeHtml(comment.text)}</div>
       </div>
     `;
   }).join('');
+}
+
+function openReportForm(targetType, targetId) {
+  if (!authState.isLoggedIn || !authState.token) {
+    showNotification('Sign in to report content.', 'error');
+    openAuthModal(false);
+    return;
+  }
+  if (!['title', 'comment'].includes(targetType) || !targetId) return;
+
+  const modal = document.getElementById('reportModal');
+  const form = document.getElementById('reportForm');
+  if (!modal || !form) return;
+
+  activeReportTarget = { targetType, targetId };
+  reportModalReturnFocus = document.activeElement;
+  form.reset();
+  const heading = document.getElementById('reportModalTitle');
+  if (heading) heading.textContent = targetType === 'comment' ? 'Report comment' : 'Report title';
+  setRequestStatus(document.getElementById('reportFormStatus'), '');
+  modal.classList.add('active');
+  modal.setAttribute('aria-hidden', 'false');
+  document.getElementById('reportReason')?.focus();
+}
+
+function closeReportModal() {
+  const modal = document.getElementById('reportModal');
+  if (modal) {
+    modal.classList.remove('active');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+  document.getElementById('reportForm')?.reset();
+  setRequestStatus(document.getElementById('reportFormStatus'), '');
+  activeReportTarget = null;
+  if (reportModalReturnFocus && reportModalReturnFocus.isConnected) reportModalReturnFocus.focus();
+  reportModalReturnFocus = null;
+}
+
+async function handleReportSubmit(event) {
+  event.preventDefault();
+  if (!activeReportTarget || !authState.token) return;
+
+  const submitButton = document.getElementById('submitReportBtn');
+  const status = document.getElementById('reportFormStatus');
+  if (submitButton) submitButton.disabled = true;
+  setRequestStatus(status, 'Submitting report...');
+
+  try {
+    const response = await fetch(`${API_URL}/reports`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authState.token}`
+      },
+      body: JSON.stringify({
+        ...activeReportTarget,
+        reason: document.getElementById('reportReason').value,
+        details: document.getElementById('reportDetails').value
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Unable to submit report');
+
+    closeReportModal();
+    showNotification('Thank you. Your report was sent to the moderation team.', 'success');
+  } catch (error) {
+    console.error('Error submitting report:', error);
+    setRequestStatus(status, error.message || 'Unable to submit report. Try again.');
+  } finally {
+    if (submitButton) submitButton.disabled = false;
+  }
+}
+
+async function loadReports() {
+  const container = document.getElementById('reportsQueueContainer');
+  const status = document.getElementById('reportsQueueStatus');
+  if (!container || !status) return;
+
+  setRequestStatus(status, 'Loading reports...');
+  try {
+    const response = await fetch(`${API_URL}/reports`, {
+      headers: { Authorization: `Bearer ${authState.token}` }
+    });
+    const reports = await response.json();
+    if (!response.ok) throw new Error(reports.error || 'Unable to load reports');
+    if (!Array.isArray(reports)) throw new Error('Unexpected reports response');
+
+    setRequestStatus(status, '');
+    if (!reports.length) {
+      container.innerHTML = '<p class="empty-state">No open reports.</p>';
+      return;
+    }
+
+    const reasonLabels = {
+      inappropriate: 'Inappropriate content',
+      spam: 'Spam or misleading',
+      copyright: 'Copyright concern',
+      other: 'Other'
+    };
+    container.innerHTML = reports.map((report) => {
+      const date = new Date(report.createdAt);
+      const dateLabel = Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
+      const reportedContent = report.targetType === 'comment'
+        ? `<p><strong>Comment by ${escapeHtml(report.targetAuthor || 'Guest')}</strong></p><p class="report-target-text">${escapeHtml(report.targetText || 'Comment unavailable')}</p>`
+        : '<p class="report-target-text">Title listing</p>';
+      return `
+        <article class="report-card">
+          <div class="report-card-heading">
+            <h4>${escapeHtml(report.title || 'Unavailable title')}</h4>
+            <span>${report.targetType === 'comment' ? 'Comment' : 'Title'}</span>
+          </div>
+          ${reportedContent}
+          <p><strong>Reason:</strong> ${escapeHtml(reasonLabels[report.reason] || 'Other')}</p>
+          ${report.details ? `<p><strong>Details:</strong> ${escapeHtml(report.details)}</p>` : ''}
+          <p class="report-metadata">Reported by ${escapeHtml(report.reporterName || 'User')}${dateLabel ? ` - ${escapeHtml(dateLabel)}` : ''}</p>
+          <div class="report-actions">
+            <button type="button" data-report-action="dismiss" data-report-id="${escapeHtml(report.id)}">Dismiss</button>
+            <button type="button" class="report-remove-btn" data-report-action="remove" data-report-id="${escapeHtml(report.id)}" data-target-type="${escapeHtml(report.targetType)}" data-target-id="${escapeHtml(report.targetId)}">Remove content</button>
+          </div>
+        </article>
+      `;
+    }).join('');
+  } catch (error) {
+    console.error('Error loading reports:', error);
+    setRequestStatus(status, error.message || 'Could not load reports.', loadReports);
+  }
+}
+
+async function handleReportQueueAction(event) {
+  const button = event.target.closest('button[data-report-action]');
+  if (!button) return;
+
+  const reportId = button.dataset.reportId;
+  const action = button.dataset.reportAction;
+  let status = 'dismissed';
+  if (action === 'remove') {
+    const targetType = button.dataset.targetType;
+    const targetId = button.dataset.targetId;
+    const contentName = targetType === 'comment' ? 'comment' : 'title listing';
+    if (!window.confirm(`Remove this ${contentName}? This cannot be undone.`)) return;
+
+    try {
+      const deleteResponse = await fetch(
+        `${API_URL}/${targetType === 'comment' ? 'comments' : 'uploads'}/${encodeURIComponent(targetId)}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${authState.token}` } }
+      );
+      const deleteData = await deleteResponse.json();
+      if (!deleteResponse.ok) throw new Error(deleteData.error || `Unable to remove ${contentName}`);
+      status = 'actioned';
+    } catch (error) {
+      console.error('Error removing reported content:', error);
+      showNotification(error.message || `Unable to remove ${contentName}.`, 'error');
+      return;
+    }
+  }
+
+  try {
+    const response = await fetch(`${API_URL}/reports/${encodeURIComponent(reportId)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authState.token}`
+      },
+      body: JSON.stringify({ status })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Unable to update report');
+
+    showNotification(status === 'actioned' ? 'Reported content removed.' : 'Report dismissed.', 'success');
+    await loadReports();
+    if (button.dataset.targetType === 'title') await loadTitles();
+    if (activeDetailUploadId &&
+        document.getElementById('titleDetailModal')?.classList.contains('active') &&
+        button.dataset.targetType === 'comment') {
+      await renderComments(activeDetailUploadId);
+    }
+  } catch (error) {
+    console.error('Error updating report:', error);
+    showNotification(error.message || 'Unable to update report.', 'error');
+    await loadReports();
+  }
 }
 
 async function handleCommentSubmit(event) {
@@ -2263,12 +2695,13 @@ async function handleCommentSubmit(event) {
       headers,
       body: JSON.stringify({ text })
     });
-    if (!response.ok) throw new Error('Failed to save comment');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Failed to save comment');
     await renderComments(activeDetailUploadId);
     input.value = '';
   } catch (error) {
     console.error('Error saving comment:', error);
-    showNotification('Comment could not be saved.', 'error');
+    showNotification(error.message || 'Comment could not be saved.', 'error');
   }
 }
 
