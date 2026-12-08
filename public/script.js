@@ -1393,7 +1393,7 @@ function getBrowseFilteredUploads() {
     const author = String(upload.author || upload.uploadedBy || '').toLowerCase();
     const genres = String(upload.genre || 'Unspecified').split(',').map((genre) => genre.trim().toLowerCase());
     return (!authorFilter || author.includes(authorFilter)) &&
-      (!genreFilters.length || genreFilters.some((filter) => genres.some((genre) => genre.includes(filter))));
+      (!genreFilters.length || genreFilters.every((filter) => genres.some((genre) => genre.includes(filter))));
   });
 }
 
