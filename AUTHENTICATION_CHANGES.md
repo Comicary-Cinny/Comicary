@@ -1,7 +1,7 @@
 # Authentication System Changes
 
 ## Overview
-Successfully migrated from email-based authentication with 6-digit verification to username-based authentication with immediate login. Only the account `OfficialCCY` with password `thesuperopslime` is configured as admin.
+Successfully migrated from email-based authentication with 6-digit verification to username-based authentication with immediate login. The administrator account is configured using private environment variables.
 
 ## Key Changes
 
@@ -21,7 +21,7 @@ Successfully migrated from email-based authentication with 6-digit verification 
 **Updated:**
 - `validateUsername()` function now checks for minimum 3 characters
 - `handleAuthSubmit()` - Now sends `{username, password}` and directly logs in users without verification
-- `handleAdminSignIn()` - Uses regular signin endpoint with hardcoded admin credentials
+- `handleAdminSignIn()` - Uses the regular signin endpoint for the configured admin account
 - `loadProfileDropdown()` - Displays username instead of email
 - `loadUserProfile()` - Shows username in profile form
 - `updateUIForLoggedInUser()` - Works with username parameter
@@ -40,10 +40,10 @@ Successfully migrated from email-based authentication with 6-digit verification 
   - Now stores `uploadedBy` as user ID
 
 **Authentication Flow:**
-- `/api/auth/signup` - Accepts `{username, password}`, creates user, auto-checks if it's the admin account
+- `/api/auth/signup` - Accepts `{username, password}` and creates a regular user account
 - `/api/auth/signin` - Accepts `{username, password}`, returns JWT token immediately (no verification step)
 - `/api/auth/verify` - Removed/deprecated (no longer needed)
-- Admin check: User is marked as admin only if `username === "OfficialCCY"` AND `password === "thesuperopslime"`
+- Admin status is assigned by the server to the account configured through `ADMIN_USERNAME` and `ADMIN_PASSWORD`
 
 **Other Endpoints:**
 - `/api/profile` - Now returns `username` and `isAdmin` fields
@@ -53,11 +53,9 @@ Successfully migrated from email-based authentication with 6-digit verification 
 ### 4. Database
 - ✅ Deleted `comicary.db` to force recreation with new schema on server startup
 
-## Testing the Admin Account
+## Configuring the Admin Account
 
-To sign in as admin:
-1. **Username:** `OfficialCCY`
-2. **Password:** `thesuperopslime`
+Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in the server's private environment. Do not commit credentials or add them to frontend code. The server creates the configured account at startup.
 
 Once logged in, the admin will see:
 - "Publish" tab instead of "Pending" tab
@@ -67,7 +65,7 @@ Once logged in, the admin will see:
 ## Testing Regular User Account
 
 Regular users can:
-1. Sign up with any username (minimum 3 characters)
+1. Sign up with any username (3-50 characters) and a unique password (at least 12 characters)
 2. Sign in immediately (no email verification required)
 3. Submit titles (status: "pending")
 4. Edit their own pending submissions
@@ -75,10 +73,7 @@ Regular users can:
 
 ## Security Notes
 
-⚠️ **Important:** The hardcoded admin credentials are now in the code. For production:
-1. Move credentials to environment variables (.env file)
-2. Consider using a setup wizard to create the first admin account
-3. Add proper password hashing for all users (already implemented with bcryptjs)
+⚠️ **Important:** Keep `DATABASE_URL`, `JWT_SECRET`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` in private environment configuration. Use a unique JWT secret with at least 32 characters and an admin password with at least 12 characters. Frontend assets are visible to site visitors; never put secrets in `public/`.
 
 ## Backward Compatibility
 

@@ -1,10 +1,31 @@
-﻿// ============================================
-// COMICARY - FRONTEND AUTHENTICATION
-// ============================================
 
 const API_URL = '/api';
 
-// State management
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[character]);
+}
+
+async function loadPrivateImage(image, url) {
+  try {
+    const response = await fetch(url, {
+      headers: { 'Authorization': `Bearer ${authState.token}` }
+    });
+    if (!response.ok) throw new Error('Unable to load private image');
+    const objectUrl = URL.createObjectURL(await response.blob());
+    image.addEventListener('load', () => URL.revokeObjectURL(objectUrl), { once: true });
+    image.addEventListener('error', () => URL.revokeObjectURL(objectUrl), { once: true });
+    image.src = objectUrl;
+  } catch (error) {
+    console.error('Error loading private image:', error);
+    image.style.display = 'none';
+  }
+}
 let authState = {
   isSignUp: false,
   currentUser: null,
@@ -20,17 +41,38 @@ let bookmarkViewActive = false;
 let currentSearchQuery = '';
 let searchHideTimeout = null;
 const BOOKMARKS_KEY = 'comicary_bookmarks';
-
-// Load current user on page load
 document.addEventListener('DOMContentLoaded', function() {
+  discourageContentCopying();
   loadUserSession();
   setupEventListeners();
   initializeApp();
 });
 
-// ============================================
-// USER SESSION MANAGEMENT
-// ============================================
+function discourageContentCopying() {
+  document.addEventListener('keydown', function(event) {
+    const key = event.key.toLowerCase();
+    const modifierPressed = event.ctrlKey || event.metaKey;
+    const devtoolsShortcut = modifierPressed && event.shiftKey && ['i', 'j', 'c'].includes(key);
+    const pageShortcut = modifierPressed && ['s', 'u'].includes(key);
+
+    if (key === 'f12' || devtoolsShortcut || pageShortcut) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+
+  document.addEventListener('contextmenu', function(event) {
+    if (event.target.closest('img')) {
+      event.preventDefault();
+    }
+  }, true);
+
+  document.addEventListener('dragstart', function(event) {
+    if (event.target.closest('img')) {
+      event.preventDefault();
+    }
+  }, true);
+}
 
 function loadUserSession() {
   const savedToken = localStorage.getItem('authToken');
@@ -43,7 +85,6 @@ function loadUserSession() {
     updateUIForLoggedInUser(authState.currentUser.username);
     console.log(`Welcome back, ${authState.currentUser.username}!`);
   } else {
-    // User is not logged in, show sign up button
     updateUIForLoggedOutUser();
   }
 }
@@ -69,10 +110,6 @@ function logoutUser() {
   }, 1500);
 }
 
-// ============================================
-// UI UPDATES
-// ============================================
-
 function updateUIForLoggedInUser(username) {
   const navbar = document.querySelector('.navbar');
   const navSignUpBtn = document.getElementById('navSignUpBtn');
@@ -80,23 +117,15 @@ function updateUIForLoggedInUser(username) {
   const navPending = document.getElementById('navPending');
   const navPublish = document.getElementById('navPublish');
   const mobileSignOutItem = document.getElementById('mobileSignOutItem');
-  
-  // Hide sign up button, show profile dropdown
   if (navbar) navbar.classList.remove('logged-out');
   if (navSignUpBtn) navSignUpBtn.style.setProperty('display', 'none', 'important');
   if (profileDropdownWrapper) profileDropdownWrapper.style.display = 'block';
   if (mobileSignOutItem) mobileSignOutItem.style.display = 'list-item';
-  
-  // Load profile info in dropdown
   loadProfileDropdown();
-  
-  // Show role-based tabs
   if (authState.currentUser && authState.currentUser.isAdmin) {
-    // Admin: show Publish tab only
     if (navPublish) navPublish.style.display = 'block';
     if (navPending) navPending.style.display = 'none';
   } else {
-    // Regular user: show Pending tab only
     if (navPending) navPending.style.display = 'block';
     if (navPublish) navPublish.style.display = 'none';
   }
@@ -109,8 +138,6 @@ function updateUIForLoggedOutUser() {
   const navPending = document.getElementById('navPending');
   const navPublish = document.getElementById('navPublish');
   const mobileSignOutItem = document.getElementById('mobileSignOutItem');
-  
-  // Hide profile dropdown, show sign up button
   if (navbar) navbar.classList.add('logged-out');
   if (navSignUpBtn) {
     navSignUpBtn.style.setProperty('display', 'flex', 'important');
@@ -122,8 +149,6 @@ function updateUIForLoggedOutUser() {
   }
   if (profileDropdownWrapper) profileDropdownWrapper.style.display = 'none';
   if (mobileSignOutItem) mobileSignOutItem.style.display = 'none';
-  
-  // Hide all user-specific tabs when logged out
   if (navPending) navPending.style.display = 'none';
   if (navPublish) navPublish.style.display = 'none';
 }
@@ -131,10 +156,6 @@ function updateUIForLoggedOutUser() {
 function showLogoutMenu() {
   logoutUser();
 }
-
-// ============================================
-// EVENT LISTENERS SETUP
-// ============================================
 
 function setupEventListeners() {
   const navbar = document.querySelector('.navbar');
@@ -193,8 +214,6 @@ function setupEventListeners() {
   if (commentForm) {
     commentForm.addEventListener('submit', handleCommentSubmit);
   }
-
-  // Sign up button in navbar
   const navSignUpBtn = document.getElementById('navSignUpBtn');
   if (navSignUpBtn && !authState.isLoggedIn) {
     navSignUpBtn.addEventListener('click', (e) => {
@@ -202,8 +221,6 @@ function setupEventListeners() {
       openAuthModal(false);
     });
   }
-
-  // Auth modal controls
   const closeModalBtn = document.getElementById('closeModalBtn');
   const authForm = document.getElementById('authForm');
   const toggleAuthModeBtn = document.getElementById('toggleAuthModeBtn');
@@ -233,8 +250,6 @@ function setupEventListeners() {
   if (toggleAuthModeBtn) {
     toggleAuthModeBtn.addEventListener('click', toggleAuthMode);
   }
-
-  // Admin Sign Up modal handlers
   const closeAdminSignUpModalBtn = document.getElementById('closeAdminSignUpModalBtn');
   const adminSignUpForm = document.getElementById('adminSignUpForm');
   const backToLoginBtn = document.getElementById('backToLoginBtn');
@@ -281,20 +296,12 @@ function setupEventListeners() {
       if (event.target === deleteConfirmModal) closeDeleteConfirmModal();
     });
   }
-
-  // Verify digit inputs - auto-advance
   setupVerifyDigitInputs();
-
-  // Upload form
   const uploadTitleForm = document.getElementById('uploadTitleForm');
   if (uploadTitleForm) {
     uploadTitleForm.addEventListener('submit', handleUploadSubmit);
   }
-
-  // File dropzone
   setupFileDropzone();
-
-  // Profile form handlers
   const profileSaveBtn = document.getElementById('profileSaveBtn');
   const profileCancelBtn = document.getElementById('profileCancelBtn');
   const profilePictureInput = document.getElementById('profilePictureInput');
@@ -311,8 +318,6 @@ function setupEventListeners() {
   if (profilePictureInput) {
     profilePictureInput.addEventListener('change', handleProfilePictureChange);
   }
-
-  // Upload file button
   const profileUploadFileBtn = document.getElementById('profileUploadFileBtn');
   if (profileUploadFileBtn) {
     profileUploadFileBtn.addEventListener('click', () => {
@@ -328,8 +333,6 @@ function setupEventListeners() {
       }
     });
   }
-
-  // Profile dropdown handlers
   const navProfileMiniBtn = document.getElementById('navProfileMiniBtn');
   const profileDropdownCard = document.getElementById('profileDropdownCard');
   const dropdownEditProfileBtn = document.getElementById('dropdownEditProfileBtn');
@@ -341,7 +344,6 @@ function setupEventListeners() {
       e.stopPropagation();
       const isVisible = profileDropdownCard.style.display === 'block';
       if (!isVisible) {
-        // Load profile data when opening dropdown
         loadProfileDropdown();
       }
       profileDropdownCard.style.display = isVisible ? 'none' : 'block';
@@ -364,16 +366,12 @@ function setupEventListeners() {
       logoutUser();
     });
   }
-
-  // Close dropdown when clicking outside
   document.addEventListener('click', (e) => {
     const profileDropdownWrapper = document.getElementById('profileDropdownWrapper');
     if (profileDropdownWrapper && !profileDropdownWrapper.contains(e.target)) {
       profileDropdownCard.style.display = 'none';
     }
   });
-
-  // Search
   const navSearchInput = document.getElementById('navSearchInput');
   if (navSearchInput) {
     navSearchInput.addEventListener('input', (event) => {
@@ -405,8 +403,6 @@ function setupEventListeners() {
       }
     });
   }
-
-  // Page navigation
   const navHome = document.getElementById('navHome');
   const navBrowse = document.getElementById('navBrowse');
   const navProfile = document.getElementById('navProfile');
@@ -583,10 +579,6 @@ function setupEventListeners() {
   }
 }
 
-// ============================================
-// AUTH MODAL FUNCTIONS
-// ============================================
-
 function openAuthModal(isSignUp = false) {
   authState.isSignUp = isSignUp;
   const authModal = document.getElementById('authModal');
@@ -609,8 +601,6 @@ function openAuthModal(isSignUp = false) {
       submitAuthBtn.textContent = 'Sign In';
       toggleAuthText.textContent = "Don't have an account?";
     }
-    
-    // Clear form
     document.getElementById('authForm').reset();
     clearAuthErrors();
   }
@@ -705,14 +695,10 @@ async function handleAdminSignUpSubmit(e) {
       showAdminSignUpError('adminRegUsernameError', data.error || 'Failed to create admin account');
       return;
     }
-
-    // Successful admin signup
     saveUserSession(data.token, data.user);
     closeAdminSignUpModal();
     updateUIForLoggedInUser(data.user.username);
     alert(`Admin account created successfully! Welcome, ${data.user.username}.`);
-    
-    // Show upload section
     const uploadSection = document.querySelector('.upload-section');
     if (uploadSection) {
       uploadSection.style.display = 'block';
@@ -725,10 +711,6 @@ async function handleAdminSignUpSubmit(e) {
     showAdminSignUpError('adminRegUsernameError', '❌ Server not running! Start the backend with: npm start');
   }
 }
-
-// ============================================
-// FORM VALIDATION & SUBMISSION
-// ============================================
 
 function validateUsername(username) {
   return username.length >= 3;
@@ -762,8 +744,6 @@ async function handleAuthSubmit(e) {
   const confirmPassword = document.getElementById('authConfirmPassword')?.value;
 
   let hasErrors = false;
-
-  // Username validation
   if (!username) {
     showAuthError('usernameError', 'Username is required.');
     hasErrors = true;
@@ -771,18 +751,17 @@ async function handleAuthSubmit(e) {
     showAuthError('usernameError', 'Username must be at least 3 characters long.');
     hasErrors = true;
   }
-
-  // Password validation
   if (!password) {
     showAuthError('passwordError', 'Password is required.');
     hasErrors = true;
-  } else if (!validatePassword(password)) {
-    showAuthError('passwordError', 'Password must be at least 6 characters long.');
+  } else if (authState.isSignUp ? password.length < 12 : !validatePassword(password)) {
+    showAuthError('passwordError', authState.isSignUp
+      ? 'Password must be at least 12 characters long.'
+      : 'Password must be at least 6 characters long.');
     hasErrors = true;
   }
 
   if (authState.isSignUp) {
-    // Sign up validation
     if (!confirmPassword) {
       showAuthError('confirmPasswordError', 'Please confirm your password.');
       hasErrors = true;
@@ -793,8 +772,6 @@ async function handleAuthSubmit(e) {
   }
 
   if (hasErrors) return;
-
-  // Call backend API
   const endpoint = authState.isSignUp ? '/auth/signup' : '/auth/signin';
   const payload = authState.isSignUp 
     ? { username, password }
@@ -813,31 +790,21 @@ async function handleAuthSubmit(e) {
       showAuthError('usernameError', data.error || 'Authentication failed');
       return;
     }
-
-    // Successful sign in/up - save session and update UI
     saveUserSession(data.token, data.user);
     closeAuthModal();
     updateUIForLoggedInUser(data.user.username);
     showNotification(`Welcome, ${data.user.username}! You are now logged in.`, 'success');
-    
-    // Show upload section for signed-in users
     const uploadSection = document.querySelector('.upload-section');
     if (uploadSection) {
       uploadSection.style.display = 'block';
       uploadSection.scrollIntoView({ behavior: 'smooth' });
     }
-
-    // Reload titles
     loadTitles();
   } catch (error) {
     console.error('Error:', error);
     showAuthError('usernameError', '❌ Server not running! Start the backend with: npm start');
   }
 }
-
-// ============================================
-// EMAIL VERIFICATION
-// ============================================
 
 function openVerifyModal() {
   const verifyModal = document.getElementById('verifyModal');
@@ -846,7 +813,6 @@ function openVerifyModal() {
   }
   document.getElementById('verifyForm').reset();
   document.getElementById('verifyError').style.display = 'none';
-  // Focus on first digit
   setTimeout(() => {
     document.getElementById('digit1').focus();
   }, 100);
@@ -857,7 +823,6 @@ function setupVerifyDigitInputs() {
   
   digitInputs.forEach((input, index) => {
     input.addEventListener('keydown', (e) => {
-      // Allow backspace and arrow keys
       if (e.key === 'Backspace') {
         e.preventDefault();
         input.value = '';
@@ -874,10 +839,7 @@ function setupVerifyDigitInputs() {
     });
 
     input.addEventListener('input', (e) => {
-      // Only allow digits
       e.target.value = e.target.value.replace(/[^0-9]/g, '');
-      
-      // Auto-advance to next field
       if (e.target.value.length === 1 && index < digitInputs.length - 1) {
         digitInputs[index + 1].focus();
       }
@@ -929,21 +891,15 @@ async function handleVerifySubmit(e) {
       showVerifyError(data.error || 'Verification failed');
       return;
     }
-
-    // Verification successful
     saveUserSession(data.token, data.user);
     closeVerifyModal();
     updateUIForLoggedInUser(data.user.email);
     showNotification(`Welcome, ${data.user.name}! You are now logged in.`, 'success');
-    
-    // Show upload section
     const uploadSection = document.querySelector('.upload-section');
     if (uploadSection) {
       uploadSection.style.display = 'block';
       uploadSection.scrollIntoView({ behavior: 'smooth' });
     }
-
-    // Reload titles
     loadTitles();
   } catch (error) {
     console.error('Error:', error);
@@ -958,10 +914,6 @@ function showVerifyError(message) {
     verifyError.style.display = 'block';
   }
 }
-
-// ============================================
-// PAGE NAVIGATION
-// ============================================
 
 function showPage(pageId) {
   const pages = document.querySelectorAll('.page-view');
@@ -1055,21 +1007,13 @@ function syncDetailBookmarkButton() {
   detailBookmarkBtn.classList.toggle('is-bookmarked', isBookmarked);
 }
 
-// ============================================
-// FILE UPLOAD HANDLING
-// ============================================
-
 function setupFileDropzone() {
   const dropzone = document.getElementById('dropzone');
   const fileInput = document.getElementById('comicFileInput');
   const filePreview = document.getElementById('filePreview');
 
   if (!dropzone || !fileInput) return;
-
-  // Click to browse
   dropzone.addEventListener('click', () => fileInput.click());
-
-  // Drag and drop
   dropzone.addEventListener('dragover', (e) => {
     e.preventDefault();
     dropzone.style.backgroundColor = 'rgba(100, 150, 255, 0.1)';
@@ -1092,15 +1036,11 @@ function setupFileDropzone() {
       handleFileSelect(files[0]);
     }
   });
-
-  // File input change
   fileInput.addEventListener('change', (e) => {
     if (e.target.files.length > 0) {
       handleFileSelect(e.target.files[0]);
     }
   });
-
-  // Upload file button
   const uploadFileBtn = document.getElementById('uploadCoverFileBtn');
   if (uploadFileBtn) {
     uploadFileBtn.addEventListener('click', () => {
@@ -1109,14 +1049,25 @@ function setupFileDropzone() {
   }
 
   function handleFileSelect(file) {
-    if (!file.type.startsWith('image/')) {
-      alert('Please upload an image file.');
+    if (file.type !== 'image/png') {
+      alert('Please upload a PNG image.');
+      return;
+    }
+    if (file.size > 36 * 1024 * 1024) {
+      alert('Cover images must be smaller than 36 MB.');
       return;
     }
 
     const reader = new FileReader();
     reader.onload = (e) => {
-      filePreview.innerHTML = `<img src="${e.target.result}" alt="Preview" style="max-width: 100%; max-height: 200px; border-radius: 8px;">`;
+      const previewImage = document.createElement('img');
+      previewImage.src = e.target.result;
+      previewImage.alt = 'Preview';
+      previewImage.style.maxWidth = '100%';
+      previewImage.style.maxHeight = '200px';
+      previewImage.style.borderRadius = '8px';
+      filePreview.textContent = '';
+      filePreview.appendChild(previewImage);
       filePreview.style.display = 'block';
     };
     reader.readAsDataURL(file);
@@ -1162,8 +1113,6 @@ async function handleUploadSubmit(e) {
         synopsis: synopsisInput.value.trim(),
         genre: genreInput.value.trim()
       };
-
-      // Add image only if provided
       if (e.target.result) {
         payload.image = e.target.result;
       }
@@ -1183,24 +1132,18 @@ async function handleUploadSubmit(e) {
         alert('Error: ' + data.error);
         return;
       }
-
-      // Reset form
       document.getElementById('uploadTitleForm').reset();
       form.removeAttribute('data-edit-id');
       document.getElementById('filePreview').style.display = 'none';
 
       const message = editId ? 'Submission updated successfully!' : 'Title submitted for review!';
       alert(message);
-      
-      // Reload pending submissions
       loadPendingUploads();
     } catch (error) {
       console.error('Error:', error);
       alert('Upload error. Make sure server is running.');
     }
   };
-
-  // Read file if provided, otherwise proceed without file
   if (fileInput.files.length) {
     reader.readAsDataURL(fileInput.files[0]);
   } else {
@@ -1245,8 +1188,8 @@ function renderSearchResults() {
 
   const resultsHTML = matches.length
     ? matches.map(upload => `
-        <button class="search-result-item" type="button" data-upload-id="${upload.id}">
-          ${upload.title}
+        <button class="search-result-item" type="button" data-upload-id="${escapeHtml(upload.id)}">
+          ${escapeHtml(upload.title)}
         </button>
       `).join('')
     : '<p class="search-empty-state">No matching titles found.</p>';
@@ -1288,30 +1231,30 @@ async function loadTitles() {
         const totalRatings = upload.totalRatings || 0;
         const isBookmarked = isUploadBookmarked(upload.id);
         const bookmarkMarkup = `
-          <button class="title-card-bookmark-btn ${isBookmarked ? 'is-bookmarked' : ''}" data-upload-id="${upload.id}" onclick="toggleBookmark('${upload.id}', event)" aria-label="Bookmark title">
+          <button class="title-card-bookmark-btn ${isBookmarked ? 'is-bookmarked' : ''}" data-upload-id="${escapeHtml(upload.id)}" onclick="toggleBookmark('${escapeHtml(upload.id)}', event)" aria-label="Bookmark title">
             ${isBookmarked ? '★' : '☆'}
           </button>
         `;
         return `
-          <div class="title-card" data-upload-id="${upload.id}" data-rating="${avgRating}" data-date="${upload.createdAt || ''}" onclick="openTitleDetailsFromCard(this, event)">
+          <div class="title-card" data-upload-id="${escapeHtml(upload.id)}" data-rating="${escapeHtml(avgRating)}" data-date="${escapeHtml(upload.createdAt || '')}" onclick="openTitleDetailsFromCard(this, event)">
             <div class="title-card-image-container">
-              <img src="${API_URL}/uploads/${upload.id}/image" alt="${upload.title}" class="title-card-image" onerror="this.style.display='none'">
-              <button class="title-card-comment-btn" data-upload-id="${upload.id}" onclick="openCommentSection(this, event)" aria-label="Open comments">💬</button>
+              <img src="${API_URL}/uploads/${escapeHtml(upload.id)}/image" alt="${escapeHtml(upload.title)}" class="title-card-image" onerror="this.style.display='none'">
+              <button class="title-card-comment-btn" data-upload-id="${escapeHtml(upload.id)}" onclick="openCommentSection(this, event)" aria-label="Open comments">💬</button>
               <div class="title-card-top-stack">
-                <div class="title-card-rating-compact" data-upload-id="${upload.id}" onclick="expandRating(this, event)">
-                  <span class="rating-display">⭐${avgRating}</span>
+                <div class="title-card-rating-compact" data-upload-id="${escapeHtml(upload.id)}" onclick="expandRating(this, event)">
+                  <span class="rating-display">⭐${escapeHtml(avgRating)}</span>
                 </div>
                 ${bookmarkMarkup}
               </div>
             </div>
             <div class="title-card-info">
-              <h4 class="title-card-title">${upload.title}</h4>
-              <p class="title-card-author">by ${upload.author || upload.uploadedBy}</p>
-              <p class="title-card-synopsis">${upload.synopsis || 'No synopsis available.'}</p>
-              <p class="title-card-genre">Genre: ${upload.genre || 'Unspecified'}</p>
+              <h4 class="title-card-title">${escapeHtml(upload.title)}</h4>
+              <p class="title-card-author">by ${escapeHtml(upload.author || upload.uploadedBy)}</p>
+              <p class="title-card-synopsis">${escapeHtml(upload.synopsis || 'No synopsis available.')}</p>
+              <p class="title-card-genre">Genre: ${escapeHtml(upload.genre || 'Unspecified')}</p>
             </div>
-            <div class="title-card-rating-expanded" data-upload-id="${upload.id}" style="display: none;">
-              <div class="stars" data-upload-id="${upload.id}">
+            <div class="title-card-rating-expanded" data-upload-id="${escapeHtml(upload.id)}" style="display: none;">
+              <div class="stars" data-upload-id="${escapeHtml(upload.id)}">
                 ${[1, 2, 3, 4, 5].map(star => `
                   <span class="star" data-rating="${star}" style="cursor: pointer; color: #aaa;">★</span>
                 `).join('')}
@@ -1374,7 +1317,7 @@ function renderBrowseGenreSections(sourceContainer, sectionsContainer) {
     const section = document.createElement('section');
     section.className = 'browse-genre-row';
     section.id = `browse-genre-${rowIndex}`;
-    section.innerHTML = `<h3><button class="browse-genre-link" type="button" data-target="${section.id}" data-genre="${genre}">${genre} <span aria-hidden="true">›</span></button></h3><div class="browse-genre-cards"></div>`;
+    section.innerHTML = `<h3><button class="browse-genre-link" type="button" data-target="${section.id}" data-genre="${escapeHtml(genre)}">${escapeHtml(genre)} <span aria-hidden="true">›</span></button></h3><div class="browse-genre-cards"></div>`;
     const cardsContainer = section.querySelector('.browse-genre-cards');
     cards.forEach((card) => cardsContainer.appendChild(card));
     sectionsContainer.appendChild(section);
@@ -1425,10 +1368,6 @@ function applyBrowseSort() {
   });
 }
 
-// ============================================
-// PENDING SUBMISSIONS (Users)
-// ============================================
-
 async function loadPendingUploads() {
   if (!authState.isLoggedIn || !authState.currentUser) {
     alert('Please log in to view your pending submissions.');
@@ -1436,7 +1375,7 @@ async function loadPendingUploads() {
   }
 
   try {
-    const response = await fetch(`${API_URL}/uploads?status=pending&userId=${authState.currentUser.id}`, {
+    const response = await fetch(`${API_URL}/uploads?status=pending`, {
       headers: {
         'Authorization': `Bearer ${authState.token}`
       }
@@ -1453,28 +1392,31 @@ async function loadPendingUploads() {
 
     const titleHTML = uploads
       .map(upload => `
-        <div class="title-card" data-upload-id="${upload.id}">
+        <div class="title-card" data-upload-id="${escapeHtml(upload.id)}">
           <div class="title-card-image-container">
-            <img src="${API_URL}/uploads/${upload.id}/image" alt="${upload.title}" class="title-card-image" onerror="this.style.display='none'">
+            <img data-private-image="${API_URL}/uploads/${escapeHtml(upload.id)}/image" alt="${escapeHtml(upload.title)}" class="title-card-image" onerror="this.style.display='none'">
             <div class="title-card-top-stack">
               <span class="status-badge pending-badge">⏳ Pending</span>
               <div style="display: flex; gap: 8px;">
-                <button class="title-card-edit-btn" data-upload-id="${upload.id}" onclick="handleEditPending(this, event)" aria-label="Edit submission" title="Edit">✏️</button>
-                <button class="title-card-delete-btn" data-upload-id="${upload.id}" onclick="handleDeletePending(this, event)" aria-label="Delete submission" title="Delete">🗑️</button>
+                <button class="title-card-edit-btn" data-upload-id="${escapeHtml(upload.id)}" onclick="handleEditPending(this, event)" aria-label="Edit submission" title="Edit">✏️</button>
+                <button class="title-card-delete-btn" data-upload-id="${escapeHtml(upload.id)}" onclick="handleDeletePending(this, event)" aria-label="Delete submission" title="Delete">🗑️</button>
               </div>
             </div>
           </div>
           <div class="title-card-info">
-            <h4 class="title-card-title">${upload.title}</h4>
-            <p class="title-card-author">by ${upload.author || upload.uploadedBy}</p>
-            <p class="title-card-synopsis">${upload.synopsis || 'No synopsis available.'}</p>
-            <p class="title-card-genre">Genre: ${upload.genre || 'Unspecified'}</p>
+            <h4 class="title-card-title">${escapeHtml(upload.title)}</h4>
+            <p class="title-card-author">by ${escapeHtml(upload.author || upload.uploadedBy)}</p>
+            <p class="title-card-synopsis">${escapeHtml(upload.synopsis || 'No synopsis available.')}</p>
+            <p class="title-card-genre">Genre: ${escapeHtml(upload.genre || 'Unspecified')}</p>
           </div>
         </div>
       `)
       .join('');
 
     pendingContainer.innerHTML = titleHTML;
+    pendingContainer.querySelectorAll('img[data-private-image]').forEach((image) => {
+      loadPrivateImage(image, image.dataset.privateImage);
+    });
   } catch (error) {
     console.error('Error loading pending uploads:', error);
     const pendingContainer = document.getElementById('pendingTitlesContainer');
@@ -1484,10 +1426,6 @@ async function loadPendingUploads() {
   }
 }
 
-// ============================================
-// PUBLISH QUEUE (Admin)
-// ============================================
-
 async function loadPublishQueue() {
   if (!authState.isLoggedIn || !authState.currentUser || !authState.currentUser.isAdmin) {
     alert('Admin access required.');
@@ -1495,7 +1433,9 @@ async function loadPublishQueue() {
   }
 
   try {
-    const response = await fetch(`${API_URL}/uploads?status=pending`);
+    const response = await fetch(`${API_URL}/uploads?status=pending`, {
+      headers: { 'Authorization': `Bearer ${authState.token}` }
+    });
     const uploads = await response.json();
 
     const publishContainer = document.getElementById('publishQueueContainer');
@@ -1508,29 +1448,32 @@ async function loadPublishQueue() {
 
     const titleHTML = uploads
       .map(upload => `
-        <div class="title-card" data-upload-id="${upload.id}" onclick="openTitleDetailsFromPublishQueue(this, event)">
+        <div class="title-card" data-upload-id="${escapeHtml(upload.id)}" onclick="openTitleDetailsFromPublishQueue(this, event)">
           <div class="title-card-image-container">
-            <img src="${API_URL}/uploads/${upload.id}/image" alt="${upload.title}" class="title-card-image" onerror="this.style.display='none'">
+            <img data-private-image="${API_URL}/uploads/${escapeHtml(upload.id)}/image" alt="${escapeHtml(upload.title)}" class="title-card-image" onerror="this.style.display='none'">
             <div class="title-card-top-stack">
               <span class="status-badge pending-badge">⏳ Pending</span>
               <div style="display: flex; gap: 8px;">
-                <button class="title-card-publish-btn" data-upload-id="${upload.id}" onclick="handlePublishListing(this, event)" aria-label="Publish submission" title="Publish">✅</button>
-                <button class="title-card-reject-btn" data-upload-id="${upload.id}" onclick="handleRejectListing(this, event)" aria-label="Reject submission" title="Reject">❌</button>
+                <button class="title-card-publish-btn" data-upload-id="${escapeHtml(upload.id)}" onclick="handlePublishListing(this, event)" aria-label="Publish submission" title="Publish">✅</button>
+                <button class="title-card-reject-btn" data-upload-id="${escapeHtml(upload.id)}" onclick="handleRejectListing(this, event)" aria-label="Reject submission" title="Reject">❌</button>
               </div>
             </div>
           </div>
           <div class="title-card-info">
-            <h4 class="title-card-title">${upload.title}</h4>
-            <p class="title-card-author">by ${upload.author || upload.uploadedBy}</p>
-            <p class="title-card-uploader" style="font-size: 12px; color: #888; margin-top: 4px;">Submitted by: ${upload.uploadedBy}</p>
-            <p class="title-card-synopsis">${upload.synopsis || 'No synopsis available.'}</p>
-            <p class="title-card-genre">Genre: ${upload.genre || 'Unspecified'}</p>
+            <h4 class="title-card-title">${escapeHtml(upload.title)}</h4>
+            <p class="title-card-author">by ${escapeHtml(upload.author || upload.uploadedBy)}</p>
+            <p class="title-card-uploader" style="font-size: 12px; color: #888; margin-top: 4px;">Submitted by: ${escapeHtml(upload.uploadedBy)}</p>
+            <p class="title-card-synopsis">${escapeHtml(upload.synopsis || 'No synopsis available.')}</p>
+            <p class="title-card-genre">Genre: ${escapeHtml(upload.genre || 'Unspecified')}</p>
           </div>
         </div>
       `)
       .join('');
 
     publishContainer.innerHTML = titleHTML;
+    publishContainer.querySelectorAll('img[data-private-image]').forEach((image) => {
+      loadPrivateImage(image, image.dataset.privateImage);
+    });
   } catch (error) {
     console.error('Error loading publish queue:', error);
     const publishContainer = document.getElementById('publishQueueContainer');
@@ -1539,10 +1482,6 @@ async function loadPublishQueue() {
     }
   }
 }
-
-// ============================================
-// PENDING SUBMISSION ACTIONS
-// ============================================
 
 async function handlePublishListing(button, event) {
   event.stopPropagation();
@@ -1612,17 +1551,11 @@ async function handleEditPending(button, event) {
   const author = card.querySelector('.title-card-author').textContent.replace('by ', '');
   const synopsis = card.querySelector('.title-card-synopsis').textContent;
   const genre = card.querySelector('.title-card-genre').textContent.replace('Genre: ', '');
-
-  // Pre-fill the form
   document.getElementById('comicTitleInput').value = title;
   document.getElementById('authorNameInput').value = author;
   document.getElementById('synopsisInput').value = synopsis;
   document.getElementById('genreInput').value = genre;
-
-  // Store the upload ID for later reference
   document.getElementById('uploadTitleForm').setAttribute('data-edit-id', uploadId);
-
-  // Scroll to form
   const uploadSection = document.querySelector('.upload-section');
   if (uploadSection) {
     uploadSection.scrollIntoView({ behavior: 'smooth' });
@@ -1858,8 +1791,9 @@ function openTitleDetails(uploadId, focusComments = false) {
 }
 
 function openTitleDetailsForPending(uploadId) {
-  // Fetch from pending uploads to get current data
-  fetch(`${API_URL}/uploads?status=pending`)
+  fetch(`${API_URL}/uploads?status=pending`, {
+    headers: { 'Authorization': `Bearer ${authState.token}` }
+  })
     .then(res => res.json())
     .then(uploads => {
       const upload = uploads.find(item => item.id === uploadId);
@@ -1886,21 +1820,15 @@ function openTitleDetailsForPending(uploadId) {
       const detailPublishBtn = document.getElementById('detailPublishBtn');
       const detailRejectBtn = document.getElementById('detailRejectBtn');
 
-      if (detailImage) detailImage.src = `${API_URL}/uploads/${upload.id}/image`;
+      if (detailImage) loadPrivateImage(detailImage, `${API_URL}/uploads/${upload.id}/image`);
       if (detailTitle) detailTitle.textContent = upload.title || 'Untitled';
       if (detailAuthor) detailAuthor.textContent = `by ${upload.author || upload.uploadedBy || 'Unknown author'}`;
       if (detailGenre) detailGenre.textContent = `Genre: ${upload.genre || 'Unspecified'}`;
       if (detailSynopsis) detailSynopsis.textContent = upload.synopsis || 'No synopsis available for this title yet.';
       if (detailRating) detailRating.textContent = `⏳ Pending Review`;
-      
-      // Hide delete button and bookmark button for pending
       if (detailDeleteBtn) detailDeleteBtn.style.display = 'none';
       if (detailBookmarkBtn) detailBookmarkBtn.style.display = 'none';
-      
-      // Hide comments section for pending
       if (commentsSection) commentsSection.style.display = 'none';
-
-      // Show admin actions
       if (detailAdminActions) {
         detailAdminActions.style.display = 'flex';
       }
@@ -1932,11 +1860,7 @@ function openTitleDetailsForPending(uploadId) {
 function closeTitleDetailModal() {
   const modal = document.getElementById('titleDetailModal');
   if (modal) modal.classList.remove('active');
-  
-  // Reset state
   activeDetailUploadStatus = null;
-  
-  // Hide admin actions and show hidden elements again
   const commentsSection = document.getElementById('detailCommentsSection');
   const detailAdminActions = document.getElementById('detailAdminActions');
   
@@ -1965,14 +1889,16 @@ async function renderComments(uploadId) {
   }
 
   list.innerHTML = comments.map(comment => {
-    const profilePic = comment.profilePicture ? `<img src="${comment.profilePicture}" alt="${comment.user}" class="comment-user-pic">` : '<div class="comment-user-pic-empty">👤</div>';
+    const profilePic = comment.profilePicture
+      ? `<img src="${escapeHtml(comment.profilePicture)}" alt="${escapeHtml(comment.user)}" class="comment-user-pic">`
+      : '<div class="comment-user-pic-empty">👤</div>';
     return `
       <div class="comment-item">
         <div class="comment-user-header">
           ${profilePic}
-          <div class="comment-user">${comment.user || 'Guest'}</div>
+          <div class="comment-user">${escapeHtml(comment.user || 'Guest')}</div>
         </div>
-        <div class="comment-text">${comment.text}</div>
+        <div class="comment-text">${escapeHtml(comment.text)}</div>
       </div>
     `;
   }).join('');
@@ -1986,29 +1912,13 @@ async function handleCommentSubmit(event) {
   const text = input.value.trim();
   if (!text) return;
 
-  const userName = authState.currentUser ? (authState.currentUser.name || authState.currentUser.username) : 'Guest';
-  let profilePicture = null;
-
-  // Fetch user's profile picture if logged in
-  if (authState.isLoggedIn && authState.token) {
-    try {
-      const response = await fetch(`${API_URL}/profile`, {
-        headers: { 'Authorization': `Bearer ${authState.token}` }
-      });
-      if (response.ok) {
-        const profile = await response.json();
-        profilePicture = profile.profilePicture || null;
-      }
-    } catch (error) {
-      console.error('Error fetching profile for comment:', error);
-    }
-  }
-
   try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (authState.token) headers.Authorization = `Bearer ${authState.token}`;
     const response = await fetch(`${API_URL}/uploads/${activeDetailUploadId}/comments`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user: userName, text, profilePicture })
+      headers,
+      body: JSON.stringify({ text })
     });
     if (!response.ok) throw new Error('Failed to save comment');
     await renderComments(activeDetailUploadId);
@@ -2026,8 +1936,6 @@ async function expandRating(element, event) {
   
   card.querySelector('.title-card-rating-compact').style.display = 'none';
   card.querySelector('.title-card-rating-expanded').style.display = 'block';
-
-  // Load user's current rating if logged in
   if (authState.isLoggedIn && authState.token) {
     try {
       const response = await fetch(`${API_URL}/ratings/${uploadId}`, {
@@ -2037,8 +1945,6 @@ async function expandRating(element, event) {
       });
       const data = await response.json();
       const userRating = data.rating || 0;
-
-      // Update stars display
       const starsContainer = card.querySelector('.stars');
       starsContainer.querySelectorAll('.star').forEach(star => {
         const starRating = parseInt(star.getAttribute('data-rating'));
@@ -2064,15 +1970,12 @@ function attachRatingListeners(container) {
     star.addEventListener('click', async (e) => {
       const rating = parseInt(e.target.getAttribute('data-rating'));
       const uploadId = e.target.closest('.stars').getAttribute('data-upload-id');
-      
-      // Only allow authenticated users to rate
       if (!authState.isLoggedIn || !authState.token) {
         alert('Please sign in to rate titles');
         return;
       }
 
       try {
-        // Save rating to backend
         const response = await fetch(API_URL + '/ratings', {
           method: 'POST',
           headers: {
@@ -2087,14 +1990,10 @@ function attachRatingListeners(container) {
         }
 
         const result = await response.json();
-
-        // Update the compact display with new average
         const compactRating = container.querySelector(`[data-upload-id="${uploadId}"] .rating-display`);
         if (compactRating) {
           compactRating.textContent = `⭐${result.avgRating}`;
         }
-
-        // Update star display
         const starsContainer = e.target.closest('.stars');
         starsContainer.querySelectorAll('.star').forEach(s => {
           const starRating = parseInt(s.getAttribute('data-rating'));
@@ -2105,8 +2004,6 @@ function attachRatingListeners(container) {
         alert('Error saving rating');
       }
     });
-
-    // Hover effect
     star.addEventListener('mouseenter', (e) => {
       const rating = parseInt(e.target.getAttribute('data-rating'));
       const starsContainer = e.target.closest('.stars');
@@ -2119,8 +2016,6 @@ function attachRatingListeners(container) {
     star.addEventListener('mouseleave', async (e) => {
       const starsContainer = e.target.closest('.stars');
       const uploadId = starsContainer.getAttribute('data-upload-id');
-
-      // Get user's current rating from backend if logged in
       if (authState.isLoggedIn && authState.token) {
         try {
           const response = await fetch(`${API_URL}/ratings/${uploadId}`, {
@@ -2147,15 +2042,6 @@ function attachRatingListeners(container) {
   });
 }
 
-// ============================================
-// INITIALIZE APP
-// ============================================
-
-
-// ============================================
-// PROFILE MANAGEMENT FUNCTIONS
-// ============================================
-
 async function loadProfileDropdown() {
   try {
     const response = await fetch(`${API_URL}/profile`, {
@@ -2167,8 +2053,6 @@ async function loadProfileDropdown() {
     }
 
     const profile = await response.json();
-
-    // Update dropdown display elements
     const dropdownUserName = document.getElementById('dropdownUserName');
     const dropdownUserEmail = document.getElementById('dropdownUserEmail');
     const dropdownProfilePic = document.getElementById('dropdownProfilePic');
@@ -2178,8 +2062,6 @@ async function loadProfileDropdown() {
 
     if (dropdownUserName) dropdownUserName.textContent = profile.username || profile.name;
     if (dropdownUserEmail) dropdownUserEmail.textContent = profile.username;
-
-    // Display profile picture if exists
     if (profile.profilePicture) {
       if (dropdownProfilePic) {
         dropdownProfilePic.src = profile.profilePicture;
@@ -2215,8 +2097,6 @@ async function loadUserProfile() {
     }
 
     const profile = await response.json();
-
-    // Populate form fields
     const nameInput = document.getElementById('profileNameInput');
     const emailDisplay = document.getElementById('profileEmailDisplay');
     const aboutMeInput = document.getElementById('profileAboutMeInput');
@@ -2230,8 +2110,6 @@ async function loadUserProfile() {
       aboutMeInput.value = profile.aboutMe || '';
       if (charCount) charCount.textContent = `${profile.aboutMe?.length || 0}/300`;
     }
-
-    // Display profile picture if exists
     if (profile.profilePicture) {
       if (profilePictureImg) {
         profilePictureImg.src = profile.profilePicture;
@@ -2242,8 +2120,6 @@ async function loadUserProfile() {
       if (profilePictureImg) profilePictureImg.style.display = 'none';
       if (profilePictureEmpty) profilePictureEmpty.style.display = 'block';
     }
-
-    // Hide message
     const profileMessage = document.getElementById('profileMessage');
     if (profileMessage) profileMessage.style.display = 'none';
   } catch (error) {
@@ -2255,14 +2131,10 @@ async function loadUserProfile() {
 async function handleProfilePictureChange(event) {
   const file = event.target.files?.[0];
   if (!file) return;
-
-  // Validate file type
-  if (!file.type.startsWith('image/')) {
-    alert('Please select an image file');
+  if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type)) {
+    alert('Please select a PNG, JPEG, GIF, or WebP image');
     return;
   }
-
-  // Validate file size (max 5MB)
   if (file.size > 5 * 1024 * 1024) {
     alert('Image must be smaller than 5MB');
     return;
@@ -2287,8 +2159,6 @@ async function handleProfilePictureChange(event) {
       if (!response.ok) {
         throw new Error('Failed to upload picture');
       }
-
-      // Update the display
       const profilePictureImg = document.getElementById('profilePictureImg');
       const profilePictureEmpty = document.getElementById('profilePictureEmpty');
       
@@ -2299,8 +2169,6 @@ async function handleProfilePictureChange(event) {
       if (profilePictureEmpty) profilePictureEmpty.style.display = 'none';
 
       showProfileMessage('✅ Profile picture updated!', 'success');
-      
-      // Reset file input
       document.getElementById('profilePictureInput').value = '';
     } catch (error) {
       console.error('Error uploading picture:', error);
@@ -2318,8 +2186,6 @@ async function handleProfileSave() {
 
     const name = nameInput.value.trim();
     const aboutMe = aboutMeInput.value.trim();
-
-    // Validation
     if (!name) {
       showProfileMessage('❌ Please enter your name', 'error');
       return;
@@ -2348,8 +2214,6 @@ async function handleProfileSave() {
 
     const updated = await response.json();
     showProfileMessage('✅ Profile saved successfully!', 'success');
-
-    // Update current user in auth state
     if (authState.currentUser) {
       authState.currentUser.name = updated.name;
     }
@@ -2365,8 +2229,6 @@ function showProfileMessage(message, type) {
 
   profileMessage.textContent = message;
   profileMessage.style.display = 'block';
-  
-  // Set color based on type
   if (type === 'success') {
     profileMessage.style.backgroundColor = 'rgba(34, 197, 94, 0.2)';
     profileMessage.style.borderLeft = '4px solid rgba(34, 197, 94, 0.8)';
@@ -2376,8 +2238,6 @@ function showProfileMessage(message, type) {
     profileMessage.style.borderLeft = '4px solid rgba(239, 68, 68, 0.8)';
     profileMessage.style.color = '#fca5a5';
   }
-
-  // Auto-hide after 4 seconds
   setTimeout(() => {
     profileMessage.style.display = 'none';
   }, 4000);
@@ -2399,25 +2259,18 @@ function showNotification(message, type = 'info') {
       notificationToast.style.display = 'none';
     });
   }
-  
-  // Auto-hide after 4 seconds
   setTimeout(() => {
     notificationToast.style.display = 'none';
   }, 4000);
 }
 
 function initializeApp() {
-  // Load any existing titles
   loadTitles();
-
-  // Ensure modals are hidden initially
   const authModal = document.getElementById('authModal');
   const verifyModal = document.getElementById('verifyModal');
   
   if (authModal) authModal.classList.remove('active');
   if (verifyModal) verifyModal.classList.remove('active');
-
-  // Hide upload section if not logged in
   if (!authState.isLoggedIn) {
     const uploadSection = document.querySelector('.upload-section');
     if (uploadSection) {

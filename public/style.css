@@ -1222,9 +1222,7 @@ body {
   }
 }
 
-/* ============================================
-   TITLE CARDS - PORTRAIT STYLE
-   ============================================ */
+
 
 .search-wrapper {
   position: relative;
@@ -1790,9 +1788,7 @@ body {
   margin-top: 22px;
 }
 
-/* ============================================
-   PROFILE PAGE STYLING
-   ============================================ */
+
 
 .profile-container {
   max-width: 600px;
@@ -2123,7 +2119,7 @@ body {
   font-size: 14px;
 }
 
-/* Title Grid Layout */
+
 .titles-grid-list,
 .titles-media-grid {
   display: grid;
@@ -2414,11 +2410,9 @@ body {
     transform: translateY(-2px);
 }
 
-/* ============================================
-   MOBILE-OPTIMIZED RESPONSIVE STYLES
-   ============================================ */
 
-/* Verify modal digit inputs - mobile optimized */
+
+
 .verify-digit {
   width: clamp(35px, 8vw, 50px) !important;
   height: clamp(40px, 10vw, 50px) !important;
@@ -2433,7 +2427,7 @@ body {
   }
 }
 
-/* Profile container responsive width */
+
 .profile-container {
   max-width: 600px;
   margin: 0 auto;
@@ -2446,7 +2440,7 @@ body {
   }
 }
 
-/* Form group inline responsive */
+
 .form-group-inline {
   display: flex;
   gap: clamp(8px, 2vw, 12px);
@@ -2461,14 +2455,14 @@ body {
   }
 }
 
-/* Textarea and input responsive */
+
 textarea,
 .form-group input {
   font-size: 16px;
   min-height: 44px;
 }
 
-/* Touch-friendly spacing */
+
 @media (max-width: 768px) {
   button, a[class*=\"btn\"], input[type=\"submit\"], input[type=\"button\"], [role=\"button\"] {
     min-height: 44px;
@@ -2476,7 +2470,7 @@ textarea,
   }
 }
 
-/* Upload section responsive */
+
 .upload-section {
   background-color: var(--bg-card);
   border: 1px solid rgba(6, 182, 212, 0.15);
@@ -2485,12 +2479,12 @@ textarea,
   margin-bottom: 32px;
 }
 
-/* File dropzone responsive */
+
 .file-dropzone {
   padding: clamp(20px, 5vw, 30px);
 }
 
-/* Search suggestions mobile */
+
 @media (max-width: 600px) {
   .search-suggestions {
     width: min(90vw, 260px);
@@ -2499,12 +2493,12 @@ textarea,
   }
 }
 
-/* Detail modal title responsive */
+
 .title-detail-text h3 {
   font-size: clamp(22px, 5vw, 42px);
 }
 
-/* Comment form responsive */
+
 .comment-form {
   display: flex;
   gap: 8px;
@@ -2526,21 +2520,21 @@ textarea,
   }
 }
 
-/* Section description responsive */
+
 .section-desc {
   color: var(--text-main);
   margin-bottom: clamp(20px, 4vh, 28px);
   font-size: clamp(13px, 2vw, 15px);
 }
 
-/* Upload title form responsive */
+
 .upload-section h3 {
   color: var(--text-light);
   font-size: clamp(16px, 3vw, 18px);
   margin-bottom: 16px;
 }
 
-/* Profile actions responsive */
+
 .profile-actions {
   display: flex;
   gap: 12px;
@@ -2563,7 +2557,7 @@ textarea,
   }
 }
 
-/* Auth footer responsive */
+
 .auth-footer {
   margin-top: 20px;
   text-align: center;
@@ -2571,7 +2565,7 @@ textarea,
   color: var(--search-text);
 }
 
-/* Detail admin actions responsive */
+
 .detail-admin-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2592,7 +2586,7 @@ textarea,
   }
 }
 
-/* Comic card item responsive */
+
 .comic-card-item {
   background-color: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -2612,7 +2606,7 @@ textarea,
   }
 }
 
-/* Notification toast responsive */
+
 .notification-toast {
   position: fixed;
   bottom: 20px;
@@ -2628,7 +2622,7 @@ textarea,
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 
-/* Ensure all inputs have proper sizing on touch devices */
+
 @media (max-width: 768px) {
   input:not(.verify-digit),
   textarea,
@@ -2639,7 +2633,7 @@ textarea,
   }
 }
 
-/* Feed section responsive */
+
 .feed-section {
   margin-bottom: clamp(20px, 4vh, 32px);
 }
@@ -2650,9 +2644,7 @@ textarea,
   color: var(--text-light);
 }
 
-/* ============================================
-   PROFILE DROPDOWN (NAVBAR CARD)
-   ============================================ */
+
 
 .profile-dropdown-wrapper {
   position: relative;
@@ -2814,9 +2806,7 @@ textarea,
   box-shadow: 0 4px 12px rgba(239, 68, 68, 0.2);
 }
 
-/* ============================================
-   NOTIFICATION TOAST
-   ============================================ */
+
 
 .notification-toast {
   position: fixed;

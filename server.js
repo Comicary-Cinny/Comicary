@@ -1,6 +1,6 @@
 const express = require('express');
 const cors = require('cors');
-const mongoose = require('mongoose'); // Swapped sqlite3 for mongoose
+const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
@@ -8,21 +8,99 @@ const path = require('path');
 require('dotenv').config();
 
 const app = express();
-let PORT = process.env.PORT || 3000;
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-this';
-const ADMIN_USERNAME = 'OfficialCCY';
-const ADMIN_PASSWORD = 'thesuperopslime';
+const PORT = process.env.PORT || 3000;
+const JWT_SECRET = process.env.JWT_SECRET;
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+const dbURI = process.env.DATABASE_URL;
+const trustProxyHops = process.env.TRUST_PROXY_HOPS;
+const allowedOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const IMAGE_DATA_URL = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
 
-// Middleware
-app.use(cors());
+function validateConfig() {
+  const missing = ['JWT_SECRET', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'DATABASE_URL']
+    .filter((name) => !process.env[name]);
+  if (missing.length) {
+    throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
+  }
+  if (ADMIN_USERNAME !== ADMIN_USERNAME.trim() || ADMIN_USERNAME.length < 3 || ADMIN_USERNAME.length > 50) {
+    throw new Error('ADMIN_USERNAME must be between 3 and 50 characters with no surrounding whitespace.');
+  }
+  if (JWT_SECRET.length < 32) {
+    throw new Error('JWT_SECRET must be at least 32 characters long.');
+  }
+  if (ADMIN_PASSWORD.length < 12 || Buffer.byteLength(ADMIN_PASSWORD, 'utf8') > 72) {
+    throw new Error('ADMIN_PASSWORD must be 12 to 72 UTF-8 bytes long.');
+  }
+  if (!/^mongodb(\+srv)?:\/\//i.test(dbURI)) {
+    throw new Error('DATABASE_URL must be a MongoDB connection URI.');
+  }
+  if (trustProxyHops && !/^[1-3]$/.test(trustProxyHops)) {
+    throw new Error('TRUST_PROXY_HOPS must be a number from 1 to 3 when configured.');
+  }
+  for (const origin of allowedOrigins) {
+    let parsedOrigin;
+    try {
+      parsedOrigin = new URL(origin);
+    } catch (error) {
+      throw new Error(`Invalid CORS origin: ${origin}`);
+    }
+    if (origin === '*' || parsedOrigin.origin !== origin) {
+      throw new Error(`CORS_ORIGINS must contain exact origins only: ${origin}`);
+    }
+  }
+}
+app.disable('x-powered-by');
+if (trustProxyHops) {
+  app.set('trust proxy', Number(trustProxyHops));
+}
+if (allowedOrigins.length) {
+  app.use(cors({ origin: allowedOrigins }));
+}
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (req.path.startsWith('/api/')) {
+    res.setHeader('Cache-Control', 'no-store');
+  }
+  next();
+});
+app.use('/api/auth', createRateLimiter(10, 15 * 60 * 1000));
 app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+app.use(express.urlencoded({ limit: '1mb', extended: true, parameterLimit: 100 }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// ============================================
-// DATABASE SETUP (MONGODB ATLAS)
-// ============================================
-const dbURI = process.env.DATABASE_URL || 'mongodb+srv://haikuhaiku092205_db_user:XnJRvTNFmtFh8EeE@cluster0.xwfjbys.mongodb.net/comicary?appName=Cluster0';
+function createRateLimiter(limit, windowMs) {
+  const requestsByIp = new Map();
+  const cleanupTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [ip, record] of requestsByIp) {
+      if (record.resetAt <= now) requestsByIp.delete(ip);
+    }
+  }, Math.min(windowMs, 60000));
+  cleanupTimer.unref();
+
+  return (req, res, next) => {
+    const now = Date.now();
+    let record = requestsByIp.get(req.ip);
+    if (!record || record.resetAt <= now) {
+      record = { count: 0, resetAt: now + windowMs };
+    }
+    if (record.count >= limit) {
+      res.setHeader('Retry-After', Math.ceil((record.resetAt - now) / 1000));
+      return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+    }
+    record.count += 1;
+    requestsByIp.set(req.ip, record);
+    next();
+  };
+}
 
 async function connectToDatabase() {
   await mongoose.connect(dbURI, {
@@ -31,12 +109,8 @@ async function connectToDatabase() {
   });
   console.log('Successfully connected to MongoDB Atlas!');
 }
-
-// --- Schemas & Models ---
-
-// Users Schema
 const userSchema = new mongoose.Schema({
-  _id: { type: String, default: uuidv4 }, // Kept text string UUIDs for frontend consistency
+  _id: { type: String, default: uuidv4 },
   username: { type: String, unique: true, required: true },
   password: { type: String, required: true },
   name: { type: String },
@@ -47,8 +121,6 @@ const userSchema = new mongoose.Schema({
   isAdmin: { type: Boolean, default: false }
 });
 const User = mongoose.model('User', userSchema);
-
-// Uploads Schema
 const uploadSchema = new mongoose.Schema({
   _id: { type: String, default: uuidv4 },
   title: { type: String, required: true },
@@ -69,16 +141,12 @@ function normalizeGenres(value) {
     .filter(Boolean))]
     .join(', ');
 }
-
-// Ratings Schema
 const ratingSchema = new mongoose.Schema({
   _id: { type: String, default: uuidv4 },
   uploadId: { type: String, ref: 'Upload', required: true },
   userId: { type: String, ref: 'User', required: true },
   rating: { type: Number, required: true }
 }, { timestamps: { createdAt: 'createdAt', updatedAt: false } });
-
-// Ensure unique compound index for ratings (one rating per user per comic)
 ratingSchema.index({ uploadId: 1, userId: 1 }, { unique: true });
 const Rating = mongoose.model('Rating', ratingSchema);
 
@@ -91,46 +159,41 @@ const commentSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 const Comment = mongoose.model('Comment', commentSchema);
-
-// Auto-create admin account if it doesn't exist
 async function ensureAdminExists() {
-  try {
-    const admin = await User.findOne({ username: ADMIN_USERNAME });
-    if (admin) {
-      console.log('✅ Admin account already exists');
-      return;
+  const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 10);
+  const admin = await User.findOne({ username: ADMIN_USERNAME });
+
+  if (admin) {
+    if (!(await bcrypt.compare(ADMIN_PASSWORD, admin.password)) || !admin.isAdmin) {
+      admin.password = hashedPassword;
+      admin.isAdmin = true;
+      await admin.save();
     }
-    const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 10);
-    await User.create({
-      _id: uuidv4(),
-      username: ADMIN_USERNAME,
-      password: hashedPassword,
-      name: 'Admin',
-      isVerified: true,
-      isAdmin: true
-    });
-    console.log(`✅ Admin account created: ${ADMIN_USERNAME}`);
-  } catch (error) {
-    console.error('Error checking/creating admin account:', error);
+    return;
   }
+
+  await User.create({
+    _id: uuidv4(),
+    username: ADMIN_USERNAME,
+    password: hashedPassword,
+    name: 'Admin',
+    isVerified: true,
+    isAdmin: true
+  });
 }
-
-// ============================================
-// AUTHENTICATION ROUTES
-// ============================================
-
-// Sign Up
 app.post('/api/auth/signup', async (req, res) => {
-  const { username, password } = req.body;
+  const body = req.body || {};
+  const username = typeof body.username === 'string' ? body.username.trim() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
 
   if (!username || !password) {
     return res.status(400).json({ error: 'Username and password required' });
   }
-  if (username.length < 3) {
-    return res.status(400).json({ error: 'Username must be at least 3 characters' });
+  if (username.length < 3 || username.length > 50) {
+    return res.status(400).json({ error: 'Username must be between 3 and 50 characters' });
   }
-  if (password.length < 6) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  if (password.length < 12 || Buffer.byteLength(password, 'utf8') > 72) {
+    return res.status(400).json({ error: 'Password must be at least 12 characters and no more than 72 UTF-8 bytes' });
   }
 
   try {
@@ -141,7 +204,6 @@ app.post('/api/auth/signup', async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(password, 10);
     const userId = uuidv4();
-    const isAdmin = username === ADMIN_USERNAME && password === ADMIN_PASSWORD;
 
     const newUser = await User.create({
       _id: userId,
@@ -149,7 +211,7 @@ app.post('/api/auth/signup', async (req, res) => {
       password: hashedPassword,
       name: username,
       isVerified: true,
-      isAdmin: isAdmin
+      isAdmin: false
     });
 
     const token = jwt.sign({ id: newUser._id, username: newUser.username, isAdmin: newUser.isAdmin }, JWT_SECRET, {
@@ -167,13 +229,14 @@ app.post('/api/auth/signup', async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ error: 'Server error: ' + error.message });
+    console.error('Signup failed:', error);
+    res.status(500).json({ error: 'Unable to create account' });
   }
 });
-
-// Admin Sign Up
 app.post('/api/auth/admin-signup', async (req, res) => {
-  const { username, password } = req.body;
+  const body = req.body || {};
+  const username = typeof body.username === 'string' ? body.username.trim() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
 
   if (!username || !password) {
     return res.status(400).json({ error: 'Username and password required' });
@@ -215,16 +278,20 @@ app.post('/api/auth/admin-signup', async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ error: 'Server error: ' + error.message });
+    console.error('Admin account creation failed:', error);
+    res.status(500).json({ error: 'Unable to create admin account' });
   }
 });
-
-// Sign In
 app.post('/api/auth/signin', async (req, res) => {
-  const { username, password } = req.body;
+  const body = req.body || {};
+  const username = typeof body.username === 'string' ? body.username.trim() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
 
   if (!username || !password) {
     return res.status(400).json({ error: 'Username and password required' });
+  }
+  if (Buffer.byteLength(password, 'utf8') > 72) {
+    return res.status(400).json({ error: 'Invalid username or password' });
   }
 
   try {
@@ -253,36 +320,47 @@ app.post('/api/auth/signin', async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ error: 'Server error: ' + error.message });
+    console.error('Signin failed:', error);
+    res.status(500).json({ error: 'Unable to sign in' });
   }
 });
-
-// ============================================
-// UPLOAD ROUTES
-// ============================================
 
 function isAdminUser(user) {
   return Boolean(user && (user.isAdmin === true || user.isAdmin === 1 || user.isAdmin === '1'));
 }
 
-function verifyToken(req, res, next) {
-  const token = req.headers.authorization?.split(' ')[1];
-  if (!token) {
+async function verifyToken(req, res, next) {
+  const authorization = req.headers.authorization || '';
+  const match = /^Bearer\s+(.+)$/i.exec(authorization);
+  if (!match) {
     return res.status(401).json({ error: 'No token provided' });
   }
 
+  let decoded;
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
-    req.user.isAdmin = isAdminUser(decoded);
-    next();
+    decoded = jwt.verify(match[1], JWT_SECRET);
   } catch (error) {
     res.status(401).json({ error: 'Invalid token' });
+    return;
+  }
+
+  try {
+    const user = await User.findById(decoded.id).select('isAdmin');
+    if (!user) return res.status(401).json({ error: 'Invalid token' });
+    req.user = { ...decoded, isAdmin: isAdminUser(user) };
+    return next();
+  } catch (error) {
+    console.error('Token account lookup failed:', error);
+    return res.status(500).json({ error: 'Unable to verify account' });
   }
 }
 
 app.get('/api/uploads/:id/comments', async (req, res) => {
   try {
+    const upload = await Upload.findById(req.params.id).select('status');
+    if (!upload || upload.status !== 'published') {
+      return res.status(404).json({ error: 'Title not found' });
+    }
     const comments = await Comment.find({ uploadId: req.params.id })
       .sort({ createdAt: -1 })
       .lean();
@@ -292,35 +370,57 @@ app.get('/api/uploads/:id/comments', async (req, res) => {
   }
 });
 
-app.post('/api/uploads/:id/comments', async (req, res) => {
-  const text = String(req.body.text || '').trim();
+app.post('/api/uploads/:id/comments', createRateLimiter(30, 60 * 1000), async (req, res) => {
+  const body = req.body || {};
+  const text = typeof body.text === 'string' ? body.text.trim() : '';
   if (!text) return res.status(400).json({ error: 'Comment text is required' });
   if (text.length > 220) return res.status(400).json({ error: 'Comment is too long' });
 
   try {
-    const upload = await Upload.findById(req.params.id).select('_id');
-    if (!upload) return res.status(404).json({ error: 'Title not found' });
+    const upload = await Upload.findById(req.params.id).select('status');
+    if (!upload || upload.status !== 'published') {
+      return res.status(404).json({ error: 'Title not found' });
+    }
+    let commenter = { user: 'Guest', profilePicture: null };
+    if (req.headers.authorization) {
+      const authorization = /^Bearer\s+(.+)$/i.exec(req.headers.authorization);
+      if (!authorization) return res.status(401).json({ error: 'Invalid token' });
+      const decoded = jwt.verify(authorization[1], JWT_SECRET);
+      const user = await User.findById(decoded.id).select('username name profilePicture');
+      if (!user) return res.status(401).json({ error: 'Invalid token' });
+      commenter = {
+        user: user.name || user.username,
+        profilePicture: user.profilePicture || null
+      };
+    }
     const comment = await Comment.create({
       uploadId: req.params.id,
-      user: String(req.body.user || 'Guest').trim() || 'Guest',
+      user: commenter.user,
       text,
-      profilePicture: req.body.profilePicture || null
+      profilePicture: commenter.profilePicture
     });
     res.status(201).json(comment);
   } catch (error) {
+    if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
+      return res.status(401).json({ error: 'Invalid token' });
+    }
     res.status(500).json({ error: 'Error saving comment' });
   }
 });
-
-// Get all uploads with average ratings
-app.get('/api/uploads', async (req, res) => {
+app.get('/api/uploads', (req, res, next) => {
   const status = req.query.status || 'published';
-  const userId = req.query.userId;
+  if (status !== 'published' && status !== 'pending') {
+    return res.status(400).json({ error: 'Invalid upload status' });
+  }
+  if (status === 'pending') return verifyToken(req, res, next);
+  next();
+}, async (req, res) => {
+  const status = req.query.status || 'published';
 
   try {
     let filter = { status: status };
-    if (userId) {
-      filter.uploadedBy = userId;
+    if (status === 'pending' && !isAdminUser(req.user)) {
+      filter.uploadedBy = req.user.id;
     }
 
     const rows = await Upload.find(filter)
@@ -363,13 +463,26 @@ app.get('/api/uploads', async (req, res) => {
     res.status(500).json({ error: 'Error fetching uploads' });
   }
 });
-
-// Get upload image
 app.get('/api/uploads/:id/image', async (req, res) => {
   try {
-    const row = await Upload.findById(req.params.id).select('image');
+    const row = await Upload.findById(req.params.id).select('image status uploadedBy');
     if (!row || !row.image) {
       return res.status(404).json({ error: 'Upload not found' });
+    }
+    if (row.status !== 'published') {
+      const authorization = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
+      if (!authorization) return res.status(401).json({ error: 'Authentication required' });
+      let user;
+      try {
+        user = jwt.verify(authorization[1], JWT_SECRET);
+      } catch (error) {
+        return res.status(401).json({ error: 'Invalid token' });
+      }
+      const account = await User.findById(user.id).select('isAdmin');
+      if (!account) return res.status(401).json({ error: 'Invalid token' });
+      if (!isAdminUser(account) && row.uploadedBy !== user.id) {
+        return res.status(403).json({ error: 'You cannot view this submission' });
+      }
     }
     res.setHeader('Content-Type', 'image/png');
     res.send(Buffer.from(row.image.split(',')[1], 'base64'));
@@ -377,12 +490,20 @@ app.get('/api/uploads/:id/image', async (req, res) => {
     res.status(500).json({ error: 'Error pulling image file source raw binary content data stream' });
   }
 });
-
-// Create upload
 app.post('/api/uploads', verifyToken, async (req, res) => {
-  const { title, image, author, synopsis, genre } = req.body;
-  if (!title || !image) {
+  const { title, image, author, synopsis, genre } = req.body || {};
+  if (typeof title !== 'string' || !title.trim() || typeof image !== 'string') {
     return res.status(400).json({ error: 'Title and image required' });
+  }
+  if ([author, synopsis, genre].some((value) => value !== undefined && typeof value !== 'string')) {
+    return res.status(400).json({ error: 'Title details must be text' });
+  }
+  if (title.length > 150 || String(author || '').length > 100 ||
+      String(synopsis || '').length > 5000 || String(genre || '').length > 200) {
+    return res.status(400).json({ error: 'One or more title fields are too long' });
+  }
+  if (image.length > 49 * 1024 * 1024 || !PNG_DATA_URL.test(image)) {
+    return res.status(400).json({ error: 'Cover image must be a PNG smaller than 36 MB' });
   }
   try {
     const newUpload = await Upload.create({
@@ -400,8 +521,6 @@ app.post('/api/uploads', verifyToken, async (req, res) => {
     res.status(500).json({ error: 'Error creating upload' });
   }
 });
-
-// Delete upload
 app.delete('/api/uploads/:id', verifyToken, async (req, res) => {
   const uploadId = req.params.id;
   try {
@@ -422,13 +541,22 @@ app.delete('/api/uploads/:id', verifyToken, async (req, res) => {
     res.status(500).json({ error: 'Error deleting upload elements' });
   }
 });
-
-// Edit pending upload
 app.put('/api/uploads/:id', verifyToken, async (req, res) => {
   const uploadId = req.params.id;
-  const { title, image, author, synopsis, genre } = req.body;
-  if (!title) {
+  const { title, image, author, synopsis, genre } = req.body || {};
+  if (typeof title !== 'string' || !title.trim()) {
     return res.status(400).json({ error: 'Title is required' });
+  }
+  if ([author, synopsis, genre].some((value) => value !== undefined && typeof value !== 'string')) {
+    return res.status(400).json({ error: 'Title details must be text' });
+  }
+  if (title.length > 150 || String(author || '').length > 100 ||
+      String(synopsis || '').length > 5000 || String(genre || '').length > 200) {
+    return res.status(400).json({ error: 'One or more title fields are too long' });
+  }
+  if (image !== undefined && image !== '' &&
+      (typeof image !== 'string' || image.length > 49 * 1024 * 1024 || !PNG_DATA_URL.test(image))) {
+    return res.status(400).json({ error: 'Cover image must be a PNG smaller than 36 MB' });
   }
   try {
     const upload = await Upload.findById(uploadId);
@@ -452,8 +580,6 @@ app.put('/api/uploads/:id', verifyToken, async (req, res) => {
     res.status(500).json({ error: 'Error updating upload' });
   }
 });
-
-// Publish pending upload
 app.post('/api/uploads/:id/publish', verifyToken, async (req, res) => {
   const uploadId = req.params.id;
   if (!isAdminUser(req.user)) {
@@ -486,8 +612,6 @@ app.post('/api/uploads/:id/publish', verifyToken, async (req, res) => {
     res.status(500).json({ error: 'Error publishing upload' });
   }
 });
-
-// Reject pending upload
 app.post('/api/uploads/:id/reject', verifyToken, async (req, res) => {
   const uploadId = req.params.id;
   if (!isAdminUser(req.user)) {
@@ -509,11 +633,10 @@ app.post('/api/uploads/:id/reject', verifyToken, async (req, res) => {
     res.status(500).json({ error: 'Error rejecting upload' });
   }
 });
-
-// Post a rating
 app.post('/api/ratings', verifyToken, async (req, res) => {
-  const { uploadId, rating } = req.body;
-  if (!uploadId || !rating || rating < 1 || rating > 5) {
+  const { uploadId, rating } = req.body || {};
+  if (typeof uploadId !== 'string' || !uploadId ||
+      typeof rating !== 'number' || !Number.isFinite(rating) || rating < 1 || rating > 5) {
     return res.status(400).json({ error: 'Valid uploadId and rating (1-5) required' });
   }
   try {
@@ -541,8 +664,6 @@ app.post('/api/ratings', verifyToken, async (req, res) => {
     res.status(500).json({ error: 'Error saving rating metric points data' });
   }
 });
-
-// Get rating for current user
 app.get('/api/ratings/:uploadId', verifyToken, async (req, res) => {
   try {
     const row = await Rating.findOne({ uploadId: req.params.uploadId, userId: req.user.id }).select('rating');
@@ -551,12 +672,6 @@ app.get('/api/ratings/:uploadId', verifyToken, async (req, res) => {
     res.json({ rating: 0 });
   }
 });
-
-// ============================================
-// PROFILE ROUTES
-// ============================================
-
-// Get user profile
 app.get('/api/profile', verifyToken, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select('-password');
@@ -576,14 +691,27 @@ app.get('/api/profile', verifyToken, async (req, res) => {
     res.status(500).json({ error: 'Error fetching profile dataset' });
   }
 });
-
-// Update user profile
 app.put('/api/profile', verifyToken, async (req, res) => {
-  const { name, aboutMe, profilePicture } = req.body;
-  let updateData = {};
-  if (name !== undefined) updateData.name = name;
-  if (aboutMe !== undefined) updateData.aboutMe = aboutMe;
-  if (profilePicture !== undefined) updateData.profilePicture = profilePicture;
+  const { name, aboutMe, profilePicture } = req.body || {};
+  const updateData = {};
+  if (name !== undefined) {
+    if (typeof name !== 'string' || name.trim().length === 0 || name.length > 50) {
+      return res.status(400).json({ error: 'Name must be between 1 and 50 characters' });
+    }
+    updateData.name = name.trim();
+  }
+  if (aboutMe !== undefined) {
+    if (typeof aboutMe !== 'string' || aboutMe.length > 300) {
+      return res.status(400).json({ error: 'About Me must be 300 characters or less' });
+    }
+    updateData.aboutMe = aboutMe;
+  }
+  if (profilePicture !== undefined) {
+    if (typeof profilePicture !== 'string' || profilePicture.length > 7 * 1024 * 1024 || !IMAGE_DATA_URL.test(profilePicture)) {
+      return res.status(400).json({ error: 'Profile picture must be a supported image under 5 MB' });
+    }
+    updateData.profilePicture = profilePicture;
+  }
   if (Object.keys(updateData).length === 0) {
     return res.status(400).json({ error: 'No fields to update' });
   }
@@ -605,38 +733,34 @@ app.put('/api/profile', verifyToken, async (req, res) => {
     res.status(500).json({ error: 'Error updating profile dataset' });
   }
 });
-
-// Get profile picture
 app.get('/api/profile/:userId/picture', async (req, res) => {
   try {
     const row = await User.findById(req.params.userId).select('profilePicture');
     if (!row || !row.profilePicture) {
       return res.status(404).json({ error: 'Profile picture not found' });
     }
-    res.setHeader('Content-Type', 'image/png');
-    res.send(Buffer.from(row.profilePicture.split(',')[1], 'base64'));
+    const picture = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(row.profilePicture);
+    if (!picture) return res.status(404).json({ error: 'Profile picture not found' });
+    res.setHeader('Content-Type', picture[1]);
+    res.send(Buffer.from(picture[2], 'base64'));
   } catch (error) {
     res.status(500).json({ error: 'Error pulling profile media data stream payload' });
   }
 });
-
-// ============================================
-// START SERVER
-// ============================================
 async function startServer() {
   try {
+    validateConfig();
     await connectToDatabase();
     await ensureAdminExists();
   } catch (error) {
-    console.error('MongoDB database connection error:', error.message);
-    console.error('Check DATABASE_URL, MongoDB Atlas network access, and database credentials.');
+    console.error('Server startup failed:', error.message);
+    console.error('Check the required environment variables and MongoDB network access.');
     process.exitCode = 1;
     return;
   }
 
   app.listen(PORT, () => {
     console.log(`🚀 Comicary Mongoose server running on http://localhost:${PORT}`);
-    console.log(`🔐 Admin Account: ${ADMIN_USERNAME}`);
   });
 }
 startServer();

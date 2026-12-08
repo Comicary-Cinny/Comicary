@@ -87,13 +87,13 @@
             <h3>📢 Submit a New Title Listing</h3>
             <form id="uploadTitleForm" novalidate>
                 <div class="form-group-inline" style="flex-direction: column; align-items: flex-start; max-width: 600px; gap: 14px;">
-                    <input type="text" id="comicTitleInput" name="comicTitle" placeholder="Enter comic book title name..." required style="width: 100%;">
+                    <input type="text" id="comicTitleInput" name="comicTitle" placeholder="Enter comic book title name..." maxlength="150" required style="width: 100%;">
 
-                    <input type="text" id="authorNameInput" name="authorName" placeholder="Author name" style="width: 100%;">
+                    <input type="text" id="authorNameInput" name="authorName" placeholder="Author name" maxlength="100" style="width: 100%;">
 
-                    <textarea id="synopsisInput" name="synopsis" placeholder="Synopsis" rows="3" style="width: 100%; resize: vertical; border: 1px solid rgba(6, 182, 212, 0.35); border-radius: 10px; background: rgba(15, 23, 42, 0.8); color: #f8fafc; padding: 12px 14px; font-family: inherit;"></textarea>
+                    <textarea id="synopsisInput" name="synopsis" placeholder="Synopsis" maxlength="5000" rows="3" style="width: 100%; resize: vertical; border: 1px solid rgba(6, 182, 212, 0.35); border-radius: 10px; background: rgba(15, 23, 42, 0.8); color: #f8fafc; padding: 12px 14px; font-family: inherit;"></textarea>
 
-                    <input type="text" id="genreInput" name="genre" placeholder="Genre" style="width: 100%;">
+                    <input type="text" id="genreInput" name="genre" placeholder="Genre" maxlength="200" style="width: 100%;">
                     
                     <div id="dropzone" class="file-dropzone" style="width: 100%;">
                         <span class="dropzone-icon">📁</span>
@@ -145,7 +145,7 @@
                     <div class="profile-picture-upload-options">
                         <button type="button" id="profileUploadFileBtn" class="profile-upload-file-btn">📁 Upload File</button>
                     </div>
-                    <input type="file" id="profilePictureInput" accept="image/*" style="display: none;">
+                    <input type="file" id="profilePictureInput" accept="image/png,image/jpeg,image/gif,image/webp" style="display: none;">
                 </div>
 
                 <div class="profile-info-section">
@@ -252,18 +252,18 @@
       <button class="close-modal-btn" id="closeModalBtn">&times;</button>
       <h3 id="modalTitle">Sign In to Your Account</h3>
       
-            <!-- Update your authForm inside index.html to look exactly like this -->
+            
       <form id="authForm" novalidate>
         <div class="form-group">
           <label for="authUsername">Username</label>
-          <input type="text" id="authUsername" name="username" placeholder="Enter your username" autocomplete="username" required>
+          <input type="text" id="authUsername" name="username" placeholder="Enter your username" autocomplete="username" maxlength="50" required>
           <span class="error-msg" id="usernameError">Username is required.</span>
         </div>
         
         <div class="form-group">
           <label for="authPassword">Password</label>
           <input type="password" id="authPassword" name="password" placeholder="••••••••" autocomplete="current-password" required>
-          <span class="error-msg" id="passwordError">Password must be at least 6 characters long.</span>
+          <span class="error-msg" id="passwordError">New passwords must be at least 12 characters long.</span>
         </div>
 
         <div class="form-group" id="confirmPasswordGroup">
@@ -314,7 +314,7 @@
       <form id="adminSignUpForm" novalidate>
         <div class="form-group">
           <label for="adminRegUsername">Username</label>
-          <input type="text" id="adminRegUsername" name="username" placeholder="enter username" autocomplete="username" required>
+          <input type="text" id="adminRegUsername" name="username" placeholder="enter username" autocomplete="username" maxlength="50" required>
           <span class="error-msg" id="adminRegUsernameError">Username is required.</span>
         </div>
         
@@ -349,7 +349,7 @@
     </div>
   </div>
 
-  <!-- Notification Toast -->
+  
   <div id="notificationToast" class="notification-toast" style="display: none;">
     <div class="notification-content">
       <span id="notificationMessage"></span>
