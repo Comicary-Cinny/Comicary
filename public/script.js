@@ -242,6 +242,19 @@ function setupEventListeners() {
     });
   }
 
+  const detailSynopsisToggleBtn = document.getElementById('detailSynopsisToggleBtn');
+  if (detailSynopsisToggleBtn) {
+    detailSynopsisToggleBtn.addEventListener('click', () => {
+      const detailSynopsis = document.getElementById('detailTitleSynopsis');
+      if (!detailSynopsis) return;
+
+      const isExpanded = detailSynopsis.classList.toggle('is-expanded');
+      detailSynopsis.classList.toggle('is-collapsed', !isExpanded);
+      detailSynopsisToggleBtn.textContent = isExpanded ? 'See less' : 'See more';
+      detailSynopsisToggleBtn.setAttribute('aria-expanded', String(isExpanded));
+    });
+  }
+
   const commentForm = document.getElementById('commentForm');
   if (commentForm) {
     commentForm.addEventListener('submit', handleCommentSubmit);
@@ -1854,6 +1867,25 @@ function openCommentSection(button, event) {
   openTitleDetails(uploadId, true);
 }
 
+function setDetailSynopsis(text) {
+  const detailSynopsis = document.getElementById('detailTitleSynopsis');
+  const toggleButton = document.getElementById('detailSynopsisToggleBtn');
+  if (!detailSynopsis || !toggleButton) return;
+
+  detailSynopsis.textContent = text;
+  detailSynopsis.classList.remove('is-expanded');
+  detailSynopsis.classList.add('is-collapsed');
+  toggleButton.hidden = true;
+  toggleButton.textContent = 'See more';
+  toggleButton.setAttribute('aria-expanded', 'false');
+
+  requestAnimationFrame(() => {
+    const isOverflowing = detailSynopsis.scrollHeight > detailSynopsis.clientHeight + 1;
+    toggleButton.hidden = !isOverflowing;
+    if (!isOverflowing) detailSynopsis.classList.remove('is-collapsed');
+  });
+}
+
 function openTitleDetails(uploadId, focusComments = false) {
   const upload = loadedUploads.find(item => item.id === uploadId);
   if (!upload) return;
@@ -1866,7 +1898,6 @@ function openTitleDetails(uploadId, focusComments = false) {
   const detailTitle = document.getElementById('detailTitleName');
   const detailAuthor = document.getElementById('detailTitleAuthor');
   const detailGenre = document.getElementById('detailTitleGenre');
-  const detailSynopsis = document.getElementById('detailTitleSynopsis');
   const detailRating = document.getElementById('detailTitleRating');
   const detailDeleteBtn = document.getElementById('detailDeleteBtn');
   const detailBookmarkBtn = document.getElementById('detailBookmarkBtn');
@@ -1876,7 +1907,7 @@ function openTitleDetails(uploadId, focusComments = false) {
   if (detailTitle) detailTitle.textContent = upload.title || 'Untitled';
   if (detailAuthor) detailAuthor.textContent = `by ${upload.author || upload.uploadedBy || 'Unknown author'}`;
   if (detailGenre) detailGenre.textContent = `Genre: ${upload.genre || 'Unspecified'}`;
-  if (detailSynopsis) detailSynopsis.textContent = upload.synopsis || 'No synopsis available for this title yet.';
+  setDetailSynopsis(upload.synopsis || 'No synopsis available for this title yet.');
   if (detailRating) detailRating.textContent = `⭐${upload.avgRating || 0}`;
   if (detailDeleteBtn) {
     const isAdmin = authState.isLoggedIn && authState.currentUser && authState.currentUser.isAdmin;
@@ -1927,7 +1958,6 @@ function openTitleDetailsForPending(uploadId) {
       const detailTitle = document.getElementById('detailTitleName');
       const detailAuthor = document.getElementById('detailTitleAuthor');
       const detailGenre = document.getElementById('detailTitleGenre');
-      const detailSynopsis = document.getElementById('detailTitleSynopsis');
       const detailRating = document.getElementById('detailTitleRating');
       const detailDeleteBtn = document.getElementById('detailDeleteBtn');
       const detailBookmarkBtn = document.getElementById('detailBookmarkBtn');
@@ -1940,7 +1970,7 @@ function openTitleDetailsForPending(uploadId) {
       if (detailTitle) detailTitle.textContent = upload.title || 'Untitled';
       if (detailAuthor) detailAuthor.textContent = `by ${upload.author || upload.uploadedBy || 'Unknown author'}`;
       if (detailGenre) detailGenre.textContent = `Genre: ${upload.genre || 'Unspecified'}`;
-      if (detailSynopsis) detailSynopsis.textContent = upload.synopsis || 'No synopsis available for this title yet.';
+      setDetailSynopsis(upload.synopsis || 'No synopsis available for this title yet.');
       if (detailRating) detailRating.textContent = `⏳ Pending Review`;
       if (detailDeleteBtn) detailDeleteBtn.style.display = 'none';
       if (detailBookmarkBtn) detailBookmarkBtn.style.display = 'none';

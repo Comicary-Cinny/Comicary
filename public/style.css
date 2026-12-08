@@ -1784,6 +1784,39 @@ body {
   line-height: 1.7;
 }
 
+.detail-synopsis.is-collapsed {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+
+.detail-synopsis-toggle {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-cyan);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.detail-synopsis-toggle:hover {
+  color: var(--accent-hover);
+}
+
+.detail-synopsis-toggle:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 3px;
+}
+
+.detail-synopsis-toggle[hidden] {
+  display: none;
+}
+
 .detail-comments-section {
   margin-top: 22px;
 }
