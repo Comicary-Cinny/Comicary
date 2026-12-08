@@ -40,6 +40,11 @@ let uploadPendingDelete = null;
 let bookmarkViewActive = false;
 let currentSearchQuery = '';
 let searchHideTimeout = null;
+let homeFeaturedUploads = [];
+let homeFeaturedUploadId = null;
+let homeFeaturedRotationTimer = null;
+let homeFeaturedRotationPaused = false;
+let notificationTimeout = null;
 const BOOKMARKS_KEY = 'comicary_bookmarks';
 document.addEventListener('DOMContentLoaded', function() {
   discourageContentCopying();
@@ -162,6 +167,32 @@ function setupEventListeners() {
   const mobileMenuToggle = document.getElementById('mobileMenuToggle');
   const navMenu = document.getElementById('navMenu');
   const navMobileSignOut = document.getElementById('navMobileSignOut');
+  const homeFeaturedCard = document.getElementById('homeFeaturedCard');
+  const homeFeaturedDetailsBtn = document.getElementById('homeFeaturedDetailsBtn');
+
+  if (homeFeaturedDetailsBtn) {
+    homeFeaturedDetailsBtn.addEventListener('click', () => {
+      const uploadId = homeFeaturedDetailsBtn.dataset.uploadId;
+      if (uploadId) openTitleDetails(uploadId);
+    });
+  }
+
+  if (homeFeaturedCard) {
+    homeFeaturedCard.addEventListener('mouseenter', () => {
+      homeFeaturedRotationPaused = true;
+    });
+    homeFeaturedCard.addEventListener('mouseleave', () => {
+      homeFeaturedRotationPaused = false;
+    });
+    homeFeaturedCard.addEventListener('focusin', () => {
+      homeFeaturedRotationPaused = true;
+    });
+    homeFeaturedCard.addEventListener('focusout', (event) => {
+      if (!homeFeaturedCard.contains(event.relatedTarget)) {
+        homeFeaturedRotationPaused = false;
+      }
+    });
+  }
 
   const closeMobileMenu = () => {
     if (!navbar || !mobileMenuToggle) return;
@@ -793,7 +824,7 @@ async function handleAuthSubmit(e) {
     saveUserSession(data.token, data.user);
     closeAuthModal();
     updateUIForLoggedInUser(data.user.username);
-    showNotification(`Welcome, ${data.user.username}! You are now logged in.`, 'success');
+    showNotification(`Welcome, ${data.user.username}! You are now logged in.`, 'success', 'Login successful');
     const uploadSection = document.querySelector('.upload-section');
     if (uploadSection) {
       uploadSection.style.display = 'block';
@@ -894,7 +925,7 @@ async function handleVerifySubmit(e) {
     saveUserSession(data.token, data.user);
     closeVerifyModal();
     updateUIForLoggedInUser(data.user.email);
-    showNotification(`Welcome, ${data.user.name}! You are now logged in.`, 'success');
+    showNotification(`Welcome, ${data.user.name}! You are now logged in.`, 'success', 'Login successful');
     const uploadSection = document.querySelector('.upload-section');
     if (uploadSection) {
       uploadSection.style.display = 'block';
@@ -925,6 +956,7 @@ function showPage(pageId) {
   if (targetPage) {
     targetPage.style.display = 'block';
   }
+  syncHomeFeaturedRotation();
 }
 
 function getBookmarkedUploadIds() {
@@ -1213,6 +1245,7 @@ async function loadTitles() {
     const response = await fetch(API_URL + '/uploads?status=published');
     const uploads = await response.json();
     loadedUploads = uploads;
+    updateHomeFeaturedUploads(uploads);
 
     const homeTitlesContainer = document.getElementById('homeTitlesContainer');
     const browseTitlesContainer = document.getElementById('browseTitlesContainer');
@@ -1288,6 +1321,79 @@ async function loadTitles() {
     if (homeTitlesContainer) {
       homeTitlesContainer.innerHTML = '<p style="color: red;">⚠️ Cannot connect to server. Is it running on localhost:3000?</p>';
     }
+  }
+}
+
+function renderHomeFeaturedUpload(upload) {
+  const showcase = document.getElementById('homeShowcase');
+  const card = document.getElementById('homeFeaturedCard');
+  const image = document.getElementById('homeFeaturedImage');
+  const title = document.getElementById('homeFeaturedTitle');
+  const author = document.getElementById('homeFeaturedAuthor');
+  const genre = document.getElementById('homeFeaturedGenre');
+  const detailsButton = document.getElementById('homeFeaturedDetailsBtn');
+  if (!showcase || !card || !image || !title || !author || !genre || !detailsButton) return;
+
+  homeFeaturedUploadId = upload.id;
+  image.style.display = 'block';
+  image.alt = upload.title || 'Featured title cover';
+  image.onerror = () => {
+    image.style.display = 'none';
+  };
+  image.src = `${API_URL}/uploads/${encodeURIComponent(upload.id)}/image`;
+  title.textContent = upload.title || 'Untitled';
+  author.textContent = `by ${upload.author || upload.uploadedBy || 'Unknown author'}`;
+  genre.textContent = `Genre: ${upload.genre || 'Unspecified'}`;
+  detailsButton.dataset.uploadId = upload.id;
+  showcase.classList.add('has-feature');
+  card.style.display = 'grid';
+}
+
+function updateHomeFeaturedUploads(uploads) {
+  homeFeaturedUploads = Array.isArray(uploads) ? uploads : [];
+  const showcase = document.getElementById('homeShowcase');
+  const card = document.getElementById('homeFeaturedCard');
+
+  if (homeFeaturedUploads.length === 0) {
+    homeFeaturedUploadId = null;
+    if (showcase) showcase.classList.remove('has-feature');
+    if (card) card.style.display = 'none';
+    syncHomeFeaturedRotation();
+    return;
+  }
+
+  const currentUpload = homeFeaturedUploads.find(upload => upload.id === homeFeaturedUploadId);
+  const nextUpload = currentUpload || homeFeaturedUploads[Math.floor(Math.random() * homeFeaturedUploads.length)];
+  renderHomeFeaturedUpload(nextUpload);
+  syncHomeFeaturedRotation();
+}
+
+function showRandomHomeFeaturedUpload() {
+  if (homeFeaturedUploads.length < 2) return;
+
+  const alternatives = homeFeaturedUploads.filter(upload => upload.id !== homeFeaturedUploadId);
+  const nextUpload = alternatives[Math.floor(Math.random() * alternatives.length)];
+  renderHomeFeaturedUpload(nextUpload);
+}
+
+function syncHomeFeaturedRotation() {
+  const homePage = document.getElementById('viewHome');
+  const isHomeVisible = homePage && homePage.style.display !== 'none';
+  if (!isHomeVisible || homeFeaturedUploads.length < 2) {
+    if (!isHomeVisible) homeFeaturedRotationPaused = false;
+    if (homeFeaturedRotationTimer) {
+      clearInterval(homeFeaturedRotationTimer);
+      homeFeaturedRotationTimer = null;
+    }
+    return;
+  }
+
+  if (!homeFeaturedRotationTimer) {
+    homeFeaturedRotationTimer = setInterval(() => {
+      if (!document.hidden && !homeFeaturedRotationPaused) {
+        showRandomHomeFeaturedUpload();
+      }
+    }, 5000);
   }
 }
 
@@ -2243,24 +2349,35 @@ function showProfileMessage(message, type) {
   }, 4000);
 }
 
-function showNotification(message, type = 'info') {
+function showNotification(message, type = 'info', title = '') {
   const notificationToast = document.getElementById('notificationToast');
   const notificationMessage = document.getElementById('notificationMessage');
+  const notificationTitle = document.getElementById('notificationTitle');
   const notificationClose = document.getElementById('notificationClose');
   
   if (!notificationToast) return;
   
   notificationMessage.textContent = message;
+  if (notificationTitle) {
+    notificationTitle.textContent = title;
+    notificationTitle.style.display = title ? 'block' : 'none';
+  }
   notificationToast.className = `notification-toast notification-${type}`;
   notificationToast.style.display = 'block';
   
   if (notificationClose) {
-    notificationClose.addEventListener('click', () => {
+    notificationClose.onclick = () => {
       notificationToast.style.display = 'none';
-    });
+      if (notificationTimeout) {
+        clearTimeout(notificationTimeout);
+        notificationTimeout = null;
+      }
+    };
   }
-  setTimeout(() => {
+  if (notificationTimeout) clearTimeout(notificationTimeout);
+  notificationTimeout = setTimeout(() => {
     notificationToast.style.display = 'none';
+    notificationTimeout = null;
   }, 4000);
 }
 

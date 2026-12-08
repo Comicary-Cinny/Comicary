@@ -73,10 +73,24 @@
         <h2 class="section-title">Webtoon Reader Dashboard</h2>
         <p class="section-desc">Welcome to Comicary! Browse titles, track your bookmarks, and join community reviews.</p>
         
-        <section class="feed-section">
-            <h3>Recent Published Titles</h3>
-            <div id="homeTitlesContainer" class="titles-grid-list"></div>
-        </section>
+        <div id="homeShowcase" class="home-showcase">
+            <section class="feed-section home-recent-section">
+                <h3>Recent Published Titles</h3>
+                <div id="homeTitlesContainer" class="titles-grid-list"></div>
+            </section>
+            <aside id="homeFeaturedCard" class="home-featured-card" aria-label="Featured title preview" aria-live="off" style="display: none;">
+                <div class="home-featured-image-wrap">
+                    <img id="homeFeaturedImage" class="home-featured-image" alt="">
+                </div>
+                <div class="home-featured-content">
+                    <p class="home-featured-eyebrow">Featured title · changes every 5 seconds</p>
+                    <h3 id="homeFeaturedTitle" class="home-featured-title"></h3>
+                    <p id="homeFeaturedAuthor" class="home-featured-author"></p>
+                    <p id="homeFeaturedGenre" class="home-featured-genre"></p>
+                    <button id="homeFeaturedDetailsBtn" class="home-featured-details-btn" type="button">View details</button>
+                </div>
+            </aside>
+        </div>
     </div>
 
     <div id="viewPending" class="page-view" style="display: none;">
@@ -352,7 +366,10 @@
   
   <div id="notificationToast" class="notification-toast" style="display: none;">
     <div class="notification-content">
-      <span id="notificationMessage"></span>
+      <div class="notification-copy" role="status" aria-live="polite">
+        <strong id="notificationTitle" class="notification-title" style="display: none;"></strong>
+        <span id="notificationMessage"></span>
+      </div>
       <button id="notificationClose" class="notification-close" aria-label="Close notification">&times;</button>
     </div>
   </div>
